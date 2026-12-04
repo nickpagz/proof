@@ -403,6 +403,19 @@ private final class OverlayView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         let dim = NSColor.black.withAlphaComponent(0.32)
+        // Freeze: show the snapshot taken before the overlay opened, so what's on screen (an open
+        // menu, a hover state) stays put even after the app underneath reacts to the overlay.
+        let frozen = overlay.options.freezeScreen ? overlay.snapshot(for: displayID) : nil
+        if let frozen { context.draw(frozen, in: bounds) }
+        /// Undoes the dim inside `rect`: the frozen pixels, or a hole through to the live screen.
+        func reveal(_ rect: NSRect) {
+            context.clear(rect)
+            guard let frozen else { return }
+            context.saveGState()
+            context.clip(to: rect)
+            context.draw(frozen, in: bounds)
+            context.restoreGState()
+        }
 
         switch overlay.mode {
         case .window:
@@ -410,7 +423,7 @@ private final class OverlayView: NSView {
             bounds.fill()
             if let window = overlay.hoveredWindow {
                 let rect = local(window.frame)
-                context.clear(rect)
+                reveal(rect)
                 NSColor.controlAccentColor.withAlphaComponent(0.22).setFill()
                 rect.fill()
                 NSColor.controlAccentColor.setStroke()
@@ -427,7 +440,7 @@ private final class OverlayView: NSView {
                 dim.setFill()
                 bounds.fill()
                 let rect = local(selection)
-                context.clear(rect)
+                reveal(rect)
                 NSColor.white.withAlphaComponent(0.9).setStroke()
                 let border = NSBezierPath(rect: rect.insetBy(dx: -0.5, dy: -0.5))
                 border.lineWidth = 1
