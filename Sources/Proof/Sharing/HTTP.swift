@@ -181,10 +181,6 @@ enum HTTP {
         return text.isEmpty || text.hasPrefix("<") ? "HTTP \(status)" : "\(text) (HTTP \(status))"
     }
 
-    static func basicAuth(_ user: String, _ password: String) -> String {
-        "Basic " + Data("\(user):\(password)".utf8).base64EncodedString()
-    }
-
     private final class ProgressDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         let report: @Sendable (Double) -> Void
         init(_ report: @escaping @Sendable (Double) -> Void) { self.report = report }

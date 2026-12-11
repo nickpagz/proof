@@ -31,7 +31,7 @@ enum CLI {
       --share <file> --to cloudup|wordpress [--title T] [--delete-after [--wait N]]
                                           upload a file, print the link; --delete-after removes it again,
                                           N seconds later with --wait (time to open the link)
-      --sign-in cloudup                   sign in to the rebuilt CloudUp through the browser
+      --sign-in cloudup                   sign in to CloudUp through the browser
 
     Agents
       --mcp                               an MCP server on stdin/stdout for AI agents; it asks the
@@ -112,11 +112,7 @@ enum CLI {
             }
             print("Share Private → \(prefs.privateDestination.label), Share Public → \(prefs.publicDestination.label)")
             print("WordPress.com app in this build: \(WPComConfig.isConfigured ? "yes" : "no")")
-            print("CloudUp app: \(CloudUpConfig.clientID)")
-            runBlocking {
-                let api = await CloudUpConfig.detect()
-                print("CloudUp at \(CloudUpConfig.legacyBase.host ?? "?"): \(api.map { $0 == .modern ? "rebuilt API (browser sign-in)" : "original API (password)" } ?? "couldn't tell")")
-            }
+            print("CloudUp app: \(CloudUpConfig.clientID) at \(CloudUpConfig.apiBase.absoluteString)")
             exit(0)
         case "--sign-in":
             guard args.count > 1, args[1] == "cloudup" else { fail("usage: Proof --sign-in cloudup") }
