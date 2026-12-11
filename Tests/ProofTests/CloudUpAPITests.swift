@@ -1,34 +1,17 @@
 import XCTest
 @testable import Proof
 
-/// cloudup.com is moving from its original API to the rebuilt one on the same host. These cover
-/// how Proof tells the two apart and the pieces of the rebuilt API's sign-in that need no network.
+/// The pieces of CloudUp's sign-in and saved state that need no network.
 final class CloudUpAPITests: XCTestCase {
-    func testRebuiltCloudUpAnswersUnauthenticatedRequestsWithAnOAuthError() {
-        // What the rebuilt CloudUp answers for the original API's /1/user.
-        let body = Data(#"{"error":"access_denied","error_description":"The resource owner or authorization server denied the request.","hint":"The JWT string must have two dots"}"#.utf8)
-        XCTAssertEqual(CloudUpConfig.classify(status: 401, body: body), .modern)
-    }
-
-    func testOriginalAPIAnswersWithoutAnOAuthError() {
-        XCTAssertEqual(CloudUpConfig.classify(status: 401, body: Data("invalid credentials".utf8)), .legacy)
-        XCTAssertEqual(CloudUpConfig.classify(status: 401, body: Data()), .legacy)
-        XCTAssertEqual(CloudUpConfig.classify(status: 401, body: Data(#"{"message":"bad credentials"}"#.utf8)), .legacy)
-    }
-
-    func testOutagesAndProxyPagesSayNothing() {
-        for status in [200, 403, 404, 500, 502, 503] {
-            XCTAssertNil(CloudUpConfig.classify(status: status, body: Data(#"{"error":"access_denied"}"#.utf8)), "HTTP \(status)")
-        }
-    }
-
-    func testRebuiltAPIIsTheSameHostWithoutTheVersion() {
-        XCTAssertEqual(CloudUpConfig.modernBase(for: URL(string: "https://api.cloudup.com/1")!).appending(path: "streams").absoluteString,
+    func testAPIBaseDropsTheOriginalAPIsVersion() {
+        // PROOF_CLOUDUP_API used to name the original API, ending in /1.
+        XCTAssertEqual(CloudUpConfig.apiBase(for: URL(string: "https://api.cloudup.com/1")!).appending(path: "streams").absoluteString,
                        "https://api.cloudup.com/streams")
-        XCTAssertEqual(CloudUpConfig.modernBase(for: URL(string: "http://127.0.0.1:8765/new/1")!).appending(path: "items/i1").absoluteString,
-                       "http://127.0.0.1:8765/new/items/i1")
-        // A base without the version is already the rebuilt API's.
-        XCTAssertEqual(CloudUpConfig.modernBase(for: URL(string: "https://api.preview.cloudup.example")!).absoluteString,
+        XCTAssertEqual(CloudUpConfig.apiBase(for: URL(string: "http://127.0.0.1:8765/cloudup/1")!).appending(path: "items/i1").absoluteString,
+                       "http://127.0.0.1:8765/cloudup/items/i1")
+        XCTAssertEqual(CloudUpConfig.apiBase(for: URL(string: "http://127.0.0.1:8765/cloudup")!).appending(path: "items/i1").absoluteString,
+                       "http://127.0.0.1:8765/cloudup/items/i1")
+        XCTAssertEqual(CloudUpConfig.apiBase(for: URL(string: "https://api.preview.cloudup.example")!).absoluteString,
                        "https://api.preview.cloudup.example")
     }
 
@@ -38,8 +21,8 @@ final class CloudUpAPITests: XCTestCase {
         XCTAssertEqual(CloudUpConfig.authBase(for: URL(string: "https://api.preview.cloudup.example/")!).appending(path: "auth").absoluteString,
                        "https://auth.preview.cloudup.example/auth")
         // A test server signs in where its API is.
-        XCTAssertEqual(CloudUpConfig.authBase(for: URL(string: "http://127.0.0.1:8765/new/")!).absoluteString,
-                       "http://127.0.0.1:8765/new/")
+        XCTAssertEqual(CloudUpConfig.authBase(for: URL(string: "http://127.0.0.1:8765/cloudup/")!).absoluteString,
+                       "http://127.0.0.1:8765/cloudup/")
     }
 
     func testPKCEChallengeMatchesTheRFCExample() {
@@ -64,16 +47,27 @@ final class CloudUpAPITests: XCTestCase {
         XCTAssertNil(items["scope"], "no scope: CloudUp grants what the registered app is allowed")
     }
 
-    func testAccountsSavedBeforeTheRebuiltCloudUpAreOriginalAPIAccounts() throws {
-        let saved = Data(#"{"username":"nick","displayName":"Nick","linkToFile":true}"#.utf8)
-        let account = try JSONDecoder().decode(CloudUpAccount.self, from: saved)
-        XCTAssertEqual(account.api, .legacy)
-        XCTAssertTrue(account.linkToFile)
+    func testPasswordSignInsToTheOriginalAPIAreNotBrowserSignIns() throws {
+        // Saved before the rebuilt CloudUp (no "api"), and by its password sign-in ("legacy").
+        for saved in [#"{"username":"nick","displayName":"Nick","linkToFile":true}"#,
+                      #"{"username":"nick","displayName":"Nick","linkToFile":true,"api":"legacy"}"#] {
+            let data = Data(saved.utf8)
+            let account = try JSONDecoder().decode(CloudUpAccount.self, from: data)
+            XCTAssertEqual(account.username, "nick")
+            XCTAssertTrue(account.linkToFile)
+            XCTAssertFalse(CloudUpAccount.isBrowserSignIn(data), saved)
+        }
+    }
 
-        var moved = account
-        moved.api = .modern
-        let reloaded = try JSONDecoder().decode(CloudUpAccount.self, from: JSONEncoder().encode(moved))
-        XCTAssertEqual(reloaded, moved)
+    func testBrowserSignInsSurviveASaveAndLoad() throws {
+        let account = CloudUpAccount(username: "nick", displayName: "Nick", linkToFile: true)
+        let data = try JSONEncoder().encode(account)
+        XCTAssertTrue(CloudUpAccount.isBrowserSignIn(data))
+        XCTAssertEqual(try JSONDecoder().decode(CloudUpAccount.self, from: data), account)
+        // Saved by the version that still spoke both APIs.
+        let older = Data(#"{"username":"nick","displayName":"Nick","linkToFile":true,"api":"modern"}"#.utf8)
+        XCTAssertTrue(CloudUpAccount.isBrowserSignIn(older))
+        XCTAssertEqual(try JSONDecoder().decode(CloudUpAccount.self, from: older), account)
     }
 
     func testTokensAreRenewedAMinuteBeforeTheyExpire() {

@@ -3,7 +3,7 @@ import CryptoKit
 import Foundation
 import Security
 
-/// The rebuilt CloudUp's access and refresh tokens, kept in the Keychain as one entry.
+/// CloudUp's access and refresh tokens, kept in the Keychain as one entry.
 struct CloudUpTokens: Codable, Equatable {
     var accessToken: String
     var refreshToken: String?
@@ -74,7 +74,7 @@ actor CloudUpTokenStore {
     }
 }
 
-/// The rebuilt CloudUp's OAuth2 authorization-code flow with PKCE and a loopback redirect.
+/// CloudUp's OAuth2 authorization-code flow with PKCE and a loopback redirect.
 enum CloudUpAuth {
     static let expired = ShareError.badCredentials("CloudUp no longer accepts the saved sign-in. Sign in again in Settings → Sharing.")
 
@@ -123,9 +123,6 @@ enum CloudUpAuth {
 
     /// Runs the whole flow: listener, browser, callback, token exchange, account lookup, storage.
     static func signIn(openBrowser: Bool = true, timeout: Duration = .seconds(300)) async throws -> CloudUpAccount {
-        guard CloudUpConfig.isConfigured else {
-            throw ShareError.notConfigured("This build has no CloudUp app ID and secret, so browser sign-in is unavailable. Add them to .secrets/cloudup.env and rebuild (see docs/DEVELOPMENT.md).")
-        }
         let state = randomURLSafe(bytes: 32)
         let pkce = PKCE.make()
         let server = LoopbackServer(port: CloudUpConfig.callbackPort)
@@ -158,15 +155,9 @@ enum CloudUpAuth {
             ("redirect_uri", CloudUpConfig.redirectURI),
         ])
         let user = try await fetchUser(accessToken: tokens.accessToken)
-        let previous = CloudUpAccount.load()
-        var account = previous ?? CloudUpAccount(username: user.username, displayName: user.displayName)
-        // The original API's password is of no further use; don't keep it around.
-        if let previous, previous.api == .legacy {
-            Keychain.delete(service: CloudUpProvider.keychainService, account: previous.username)
-        }
+        var account = CloudUpAccount.load() ?? CloudUpAccount(username: user.username, displayName: user.displayName)
         account.username = user.username
         account.displayName = user.displayName
-        account.api = .modern
         try tokens.save()
         account.save()
         Log.note("signed in to CloudUp as \(user.username) (browser sign-in)")
@@ -181,13 +172,14 @@ enum CloudUpAuth {
         }
     }
 
-    /// POST /oauth/token with the app's ID and secret added.
+    /// POST /oauth/token with the app's ID added. Proof is a public client, so there is no secret:
+    /// the PKCE verifier (sign-in) or the refresh token (renewal) is what proves it.
     private static func token(_ parameters: [(String, String)]) async throws -> CloudUpTokens {
         var request = URLRequest(url: CloudUpConfig.authBase.appending(path: "oauth/token"))
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded; charset=utf-8", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        let pairs = parameters + [("client_id", CloudUpConfig.clientID), ("client_secret", CloudUpConfig.clientSecret ?? "")]
+        let pairs = parameters + [("client_id", CloudUpConfig.clientID)]
         request.httpBody = Data(FormEncoding.encode(pairs).utf8)
         let (data, response) = try await HTTP.send(request)
         switch response.statusCode {
@@ -205,7 +197,7 @@ enum CloudUpAuth {
     }
 
     private static func fetchUser(accessToken: String) async throws -> (username: String, displayName: String) {
-        var request = URLRequest(url: CloudUpConfig.modernBase.appending(path: "users"))
+        var request = URLRequest(url: CloudUpConfig.apiBase.appending(path: "users/me"))
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         let (data, response) = try await HTTP.send(request)
@@ -213,8 +205,8 @@ enum CloudUpAuth {
             throw ShareError.server("CloudUp account lookup failed: \(HTTP.message(from: data, status: response.statusCode))")
         }
         let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
-        let username = (object["username"] as? String) ?? (object["email"] as? String) ?? "CloudUp"
-        let name = (object["name"] as? String) ?? (object["display_name"] as? String) ?? ""
+        let username = (object["username"] as? String) ?? "CloudUp"
+        let name = (object["name"] as? String) ?? ""
         return (username, name.isEmpty ? username : name)
     }
 

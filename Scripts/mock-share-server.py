@@ -7,9 +7,7 @@ upload is refused with an empty HTTP 400, and the video falls back to the media 
 real service would care about and records what happened at GET /log.
 
     python3 Scripts/mock-share-server.py 8765 &
-    PROOF_CLOUDUP_API=http://127.0.0.1:8765/1 PROOF_CLOUDUP_USER=tester PROOF_CLOUDUP_PASSWORD=secret \\
-        build/Proof.app/Contents/MacOS/Proof --share image.png --to cloudup --delete-after
-    PROOF_CLOUDUP_API=http://127.0.0.1:8765/new/1 PROOF_CLOUDUP_TOKEN=cutoken \\
+    PROOF_CLOUDUP_API=http://127.0.0.1:8765/cloudup PROOF_CLOUDUP_TOKEN=cutoken \\
         build/Proof.app/Contents/MacOS/Proof --share image.png --to cloudup --delete-after
     PROOF_WPCOM_API=http://127.0.0.1:8765 PROOF_WPCOM_TOKEN=wptoken PROOF_WPCOM_SITE=123 \\
         build/Proof.app/Contents/MacOS/Proof --share image.png --to wordpress --delete-after
@@ -24,13 +22,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
 BASE = f"http://127.0.0.1:{PORT}"
-CLOUDUP_AUTH = "Basic " + base64.b64encode(b"tester:secret").decode()
 WP_AUTH = "Bearer wptoken"
-# The rebuilt CloudUp lives under /new: Bearer tokens, a presigned PUT for the file, and an OAuth
-# error for every unauthenticated request, the original API's /1 paths included.
-CLOUDUP2_AUTH = "Bearer cutoken"
+# CloudUp lives under /cloudup: Bearer tokens, a presigned PUT for the file, and an OAuth error for
+# every unauthenticated request.
+CLOUDUP_AUTH = "Bearer cutoken"
 LOG = []
-STATE = {"streams": set(), "items": {}, "s3": {}, "media": {}, "tus": {}, "streams2": set(), "items2": {}}
+STATE = {"streams": set(), "items": {}, "s3": {}, "media": {}, "tus": {}}
 VP_TOKEN = "vp-upload-jwt"
 VP_KEY_TOKEN = "vp-key-token"
 NO_VIDEOPRESS = {"124"}
@@ -75,11 +72,11 @@ class Handler(BaseHTTPRequestHandler):
         LOG.append({"error": message, "path": self.path})
         self.reply(status, {"message": message})
 
-    def cloudup2_denied(self):
-        """True, after answering, when a /new request has no valid token."""
-        if self.headers.get("Authorization") == CLOUDUP2_AUTH:
+    def cloudup_denied(self):
+        """True, after answering, when a /cloudup request has no valid token."""
+        if self.headers.get("Authorization") == CLOUDUP_AUTH:
             return False
-        LOG.append({"event": "cloudup2.denied", "path": self.path})
+        LOG.append({"event": "cloudup.denied", "path": self.path})
         self.reply(401, {"error": "access_denied", "error_description": "The resource owner or authorization server denied the request.",
                          "hint": "Missing \"Authorization\" header"})
         return True
@@ -87,11 +84,11 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/log":
             return self.reply(200, LOG)
-        if self.path.startswith("/new/"):
-            if self.cloudup2_denied():
+        if self.path.startswith("/cloudup/"):
+            if self.cloudup_denied():
                 return
-            if self.path == "/new/users":
-                LOG.append({"event": "cloudup2.user"})
+            if self.path == "/cloudup/users/me":
+                LOG.append({"event": "cloudup.user"})
                 return self.reply(200, {"username": "tester", "name": "Test Person"})
             return self.fail(404, "no route")
         match = re.fullmatch(r"/rest/v1\.1/sites/(\d+)\?.*", self.path)
@@ -104,100 +101,40 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, {"ID": int(site), "name": "Test site", "URL": "https://example.wordpress.com", "jetpack": False,
                                     "is_private": False, "capabilities": {"upload_files": True},
                                     "options": {"videopress_enabled": videopress, "is_wpcom_atomic": False}})
-        if self.path == "/1/user":
-            if self.headers.get("Authorization") != CLOUDUP_AUTH:
-                return self.fail(401, "bad credentials")
-            LOG.append({"event": "cloudup.user"})
-            return self.reply(200, {"username": "tester", "name": "Test Person"})
         self.fail(404, "no route")
 
     def do_POST(self):
         body = self.body()
         ctype = self.headers.get("Content-Type", "")
-        # Rebuilt CloudUp
-        if self.path.startswith("/new/"):
-            if self.cloudup2_denied():
+        # CloudUp
+        if self.path.startswith("/cloudup/"):
+            if self.cloudup_denied():
                 return
             obj = json.loads(body or b"{}")
-            if self.path == "/new/streams":
-                sid = f"cNew{len(STATE['streams2']) + 1}"
-                STATE["streams2"].add(sid)
-                LOG.append({"event": "cloudup2.stream", "title": obj.get("title")})
-                return self.reply(201, {"id": sid, "url": f"https://cloudup.com/{sid}"})
-            if self.path == "/new/items":
-                for field in ("filename", "size", "stream_id"):
-                    if not obj.get(field):
-                        return self.fail(400, f"{field} is required.")
-                if obj["stream_id"] not in STATE["streams2"]:
-                    return self.fail(404, "no such stream")
-                iid = f"iNew{len(STATE['items2']) + 1}"
-                key = f"uTester/{iid}/{obj['filename']}"
-                STATE["items2"][iid] = {"stream": obj["stream_id"], "key": key, "size": obj["size"], "complete": False}
-                LOG.append({"event": "cloudup2.item", "filename": obj["filename"], "size": obj["size"], "mime": obj.get("mime")})
-                # No s3_key or policy: the rebuilt API hands out one presigned address.
-                return self.reply(200, {"id": iid, "url": f"https://cloudup.com/{iid}", "direct_url": f"https://cldup.com/{key}",
-                                        "s3_url": f"{BASE}/new-s3/{iid}?X-Amz-Signature=test"})
-            return self.fail(404, "no route")
-        # CloudUp
-        if self.path.startswith("/1/"):
-            if self.headers.get("Authorization") != CLOUDUP_AUTH:
-                return self.fail(401, "bad credentials")
-            obj = json.loads(body or b"{}")
-            if self.path == "/1/streams":
+            if self.path == "/cloudup/streams":
                 sid = f"cStream{len(STATE['streams']) + 1}"
                 STATE["streams"].add(sid)
                 LOG.append({"event": "cloudup.stream", "title": obj.get("title")})
                 return self.reply(201, {"id": sid, "url": f"https://cloudup.com/{sid}"})
-            if self.path == "/1/items":
-                if self.headers.get("X-Cloudup-Required-Fields") != "1":
-                    return self.fail(400, "missing X-Cloudup-Required-Fields")
-                for field in ("filename", "mime", "size", "stream_id", "bucket"):
-                    if field not in obj:
-                        return self.fail(400, f"item missing {field}")
+            if self.path == "/cloudup/items":
+                for field in ("filename", "size"):
+                    if not obj.get(field):
+                        return self.fail(400, f"{field} is required.")
+                if not obj.get("stream_id"):
+                    # Like the real service: an item without a stream gets one of its own.
+                    obj["stream_id"] = f"cStream{len(STATE['streams']) + 1}"
+                    STATE["streams"].add(obj["stream_id"])
+                    LOG.append({"event": "cloudup.stream", "title": obj.get("title")})
                 if obj["stream_id"] not in STATE["streams"]:
-                    return self.fail(400, "unknown stream")
+                    return self.fail(404, "no such stream")
                 iid = f"iItem{len(STATE['items']) + 1}"
-                key = f"{iid}.{obj['filename'].rsplit('.', 1)[-1]}"
+                key = f"uTester/{iid}/{obj['filename']}"
                 STATE["items"][iid] = {"stream": obj["stream_id"], "key": key, "size": obj["size"], "complete": False}
-                LOG.append({"event": "cloudup.item", "filename": obj["filename"], "size": obj["size"], "mime": obj["mime"]})
-                return self.reply(201, {
-                    "id": iid, "url": f"https://cloudup.com/{iid}", "direct_url": f"https://cldup.com/{key}",
-                    "s3_url": f"{BASE}/s3", "s3_key": key, "s3_access_key": "AKIATEST",
-                    "s3_policy": "cG9saWN5", "s3_signature": "c2lnbmF0dXJl",
-                    "s3_required_form_fields": {"success_action_status": "201"},
-                })
+                LOG.append({"event": "cloudup.item", "filename": obj["filename"], "size": obj["size"], "mime": obj.get("mime")})
+                # No s3_key or policy: CloudUp hands out one presigned address.
+                return self.reply(200, {"id": iid, "stream_id": obj["stream_id"], "url": f"https://cloudup.com/{iid}",
+                                        "direct_url": f"https://cldup.com/{key}", "s3_url": f"{BASE}/s3/{iid}?X-Amz-Signature=test"})
             return self.fail(404, "no route")
-        # S3 form upload
-        if self.path == "/s3":
-            parts = parse_multipart(body, ctype)
-            names = [p[0] for p in parts]
-            if names[-1] != "file":
-                return self.fail(400, "file must be the last field")
-            fields = {p[0]: p[2].decode(errors="replace") for p in parts if p[0] != "file"}
-            for field in ("key", "AWSAccessKeyId", "acl", "policy", "signature", "success_action_status", "Content-Type"):
-                if field not in fields:
-                    return self.fail(400, f"s3 form missing {field}")
-            # A client thumbnail goes next to the file as <key>-thumb.jpg, under the same policy.
-            thumb_of = fields["key"][:-len("-thumb.jpg")] if fields["key"].endswith("-thumb.jpg") else None
-            if thumb_of and any(i["key"] == thumb_of for i in STATE["items"].values()):
-                data = parts[-1][2]
-                if str(len(data)) != fields.get("Content-Length"):
-                    return self.fail(400, "thumbnail size mismatch")
-                STATE["s3"][fields["key"]] = data
-                LOG.append({"event": "s3.thumb", "key": fields["key"], "jpeg": data[:3] == b"\xff\xd8\xff"})
-                return self.reply(201)
-            item = next((i for i in STATE["items"].values() if i["key"] == fields["key"]), None)
-            if item is None:
-                return self.fail(403, "unknown key")
-            data = parts[-1][2]
-            if len(data) != item["size"] or str(len(data)) != fields.get("Content-Length"):
-                return self.fail(400, f"size mismatch: got {len(data)}, item says {item['size']}")
-            STATE["s3"][fields["key"]] = data
-            event = {"event": "s3.upload", "key": fields["key"], "bytes": len(data)}
-            if fields["key"].endswith(".png"):
-                event["png"] = data[:8] == b"\x89PNG\r\n\x1a\n"
-            LOG.append(event)
-            return self.reply(201)
         # VideoPress: the upload token, then tus create and PATCH (sent as POST with an override)
         match = re.fullmatch(r"/wpcom/v2/sites/(\d+)/media/videopress-upload-jwt", self.path)
         if match:
@@ -299,10 +236,10 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_PUT(self):
-        # The rebuilt CloudUp's presigned S3 address: the raw file as the body, no form.
+        # CloudUp's presigned S3 address: the raw file as the body, no form.
         body = self.body()
-        match = re.fullmatch(r"/new-s3/(\w+)\?X-Amz-Signature=test", self.path)
-        item = STATE["items2"].get(match.group(1)) if match else None
+        match = re.fullmatch(r"/s3/(\w+)\?X-Amz-Signature=test", self.path)
+        item = STATE["items"].get(match.group(1)) if match else None
         if item is None:
             return self.fail(403, "unknown presigned address")
         if self.headers.get("Authorization"):
@@ -321,38 +258,15 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_PATCH(self):
         body = self.body()
-        if self.path.startswith("/new/"):
-            if self.cloudup2_denied():
-                return
-            iid = self.path.rsplit("/", 1)[-1]
-            item = STATE["items2"].get(iid)
-            if item is None:
-                return self.fail(404, "no such item")
-            if json.loads(body or b"{}").get("complete") is not True:
-                return self.fail(400, "expected complete: true")
-            if item["key"] not in STATE["s3"]:
-                return self.fail(400, "completed before the file arrived")
-            item["complete"] = True
-            LOG.append({"event": "cloudup2.complete", "item": iid})
-            return self.reply(200, {"id": iid, "url": f"https://cloudup.com/{iid}", "direct_url": f"https://cldup.com/{item['key']}"})
-        if self.headers.get("Authorization") != CLOUDUP_AUTH:
-            return self.fail(401, "bad credentials")
+        if not self.path.startswith("/cloudup/"):
+            return self.fail(404, "no route")
+        if self.cloudup_denied():
+            return
         iid = self.path.rsplit("/", 1)[-1]
         item = STATE["items"].get(iid)
         if item is None:
             return self.fail(404, "no such item")
-        obj = json.loads(body or b"{}")
-        # Like CloudUp, refuse properties the API doesn't take (orientation, for one).
-        invalid = [name for name in obj if name not in ("complete", "thumb", "progress", "title", "stream_id")]
-        if invalid:
-            LOG.append({"error": "invalid property", "path": self.path})
-            return self.reply(400, {"errors": {name: "invalid property" for name in invalid}})
-        if "thumb" in obj:
-            if obj["thumb"] != item["key"] + "-thumb.jpg" or obj["thumb"] not in STATE["s3"]:
-                return self.fail(400, f"no such thumbnail: {obj['thumb']}")
-            LOG.append({"event": "cloudup.thumb", "item": iid})
-            return self.reply(200, {"id": iid, "thumb": obj["thumb"]})
-        if obj.get("complete") is not True:
+        if json.loads(body or b"{}").get("complete") is not True:
             return self.fail(400, "expected complete: true")
         if item["key"] not in STATE["s3"]:
             return self.fail(400, "completed before the file arrived")
@@ -361,17 +275,10 @@ class Handler(BaseHTTPRequestHandler):
         return self.reply(200, {"id": iid, "url": f"https://cloudup.com/{iid}", "direct_url": f"https://cldup.com/{item['key']}"})
 
     def do_DELETE(self):
-        if self.path.startswith("/new/"):
-            if self.cloudup2_denied():
-                return
-            sid = self.path.rsplit("/", 1)[-1]
-            if sid not in STATE["streams2"]:
-                return self.fail(404, "no such stream")
-            STATE["streams2"].discard(sid)
-            LOG.append({"event": "cloudup2.delete", "stream": sid})
-            return self.reply(204)
-        if self.headers.get("Authorization") != CLOUDUP_AUTH:
-            return self.fail(401, "bad credentials")
+        if not self.path.startswith("/cloudup/"):
+            return self.fail(404, "no route")
+        if self.cloudup_denied():
+            return
         sid = self.path.rsplit("/", 1)[-1]
         if sid not in STATE["streams"]:
             return self.fail(404, "no such stream")
