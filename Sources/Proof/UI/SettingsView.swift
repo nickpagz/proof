@@ -370,15 +370,10 @@ private struct SharingSettings: View {
 
     /// The rebuilt CloudUp's sign-in: one button, the browser does the rest.
     @ViewBuilder private var cloudupBrowserSignIn: some View {
-        if CloudUpConfig.isConfigured {
-            HStack {
-                Button("Sign In with CloudUp…") { sharing.signInToCloudUpInBrowser() }
-                    .disabled(sharing.cloudupBusy)
-                if sharing.cloudupBusy { ProgressView().controlSize(.small) }
-            }
-        } else {
-            Text("This build has no CloudUp app, so browser sign-in is off. Add the app's ID and secret to .secrets/cloudup.env (see docs/DEVELOPMENT.md).")
-                .font(.caption).foregroundStyle(.secondary)
+        HStack {
+            Button("Sign In with CloudUp…") { sharing.signInToCloudUpInBrowser() }
+                .disabled(sharing.cloudupBusy)
+            if sharing.cloudupBusy { ProgressView().controlSize(.small) }
         }
         if let error = sharing.cloudupError {
             Text(error).font(.caption).foregroundStyle(.red)

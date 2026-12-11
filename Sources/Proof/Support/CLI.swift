@@ -112,7 +112,7 @@ enum CLI {
             }
             print("Share Private → \(prefs.privateDestination.label), Share Public → \(prefs.publicDestination.label)")
             print("WordPress.com app in this build: \(WPComConfig.isConfigured ? "yes" : "no")")
-            print("CloudUp app in this build: \(CloudUpConfig.isConfigured ? "yes" : "no")")
+            print("CloudUp app: \(CloudUpConfig.clientID)")
             runBlocking {
                 let api = await CloudUpConfig.detect()
                 print("CloudUp at \(CloudUpConfig.legacyBase.host ?? "?"): \(api.map { $0 == .modern ? "rebuilt API (browser sign-in)" : "original API (password)" } ?? "couldn't tell")")
