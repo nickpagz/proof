@@ -100,18 +100,13 @@ in UserDefaults; `ShareHistory` keeps links and delete handles in
   stream, and stream IDs survive the move, so older shares stay deletable. Once cloudup.com has
   moved, the original API's code can go.
 
-  Browser sign-in needs a CloudUp OAuth app with redirect URL `http://127.0.0.1:52633/callback`.
-  The rebuilt CloudUp has no open registration, so ask the CloudUp team for one. Its ID and secret
-  come from `.secrets/cloudup.env`, injected into the built Info.plist:
+  Browser sign-in uses CloudUp's `proof` app, registered as a public OAuth client with redirect URL
+  `http://127.0.0.1:52633/callback`. A public client signs in with PKCE alone, so there is no
+  secret and every build, including one from source, can sign in.
 
-  ```
-  CLOUDUP_CLIENT_ID=…
-  CLOUDUP_CLIENT_SECRET=…
-  ```
-
-  To try another CloudUp server, point Proof at it with that server's own app:
-  `PROOF_CLOUDUP_API=https://<its API host>/1` plus `PROOF_CLOUDUP_CLIENT_ID` and
-  `PROOF_CLOUDUP_CLIENT_SECRET`, then `Proof --sign-in cloudup`. Signing in there replaces the
+  To try another CloudUp server, point Proof at it, with that server's own app if it has no `proof`
+  app: `PROOF_CLOUDUP_API=https://<its API host>/1`, plus `PROOF_CLOUDUP_CLIENT_ID` if needed,
+  then `Proof --sign-in cloudup`. Signing in there replaces the
   saved cloudup.com sign-in, so sign out and back in afterwards.
 - **WordPress.com** signs in with the OAuth authorization-code flow on a loopback listener at
   127.0.0.1:52632 (Loominate uses 52631) and uploads with `POST /rest/v1.1/sites/{id}/media/new`.

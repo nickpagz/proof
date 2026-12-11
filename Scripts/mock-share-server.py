@@ -90,7 +90,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.startswith("/new/"):
             if self.cloudup2_denied():
                 return
-            if self.path == "/new/users":
+            if self.path == "/new/users/me":
                 LOG.append({"event": "cloudup2.user"})
                 return self.reply(200, {"username": "tester", "name": "Test Person"})
             return self.fail(404, "no route")
@@ -125,9 +125,14 @@ class Handler(BaseHTTPRequestHandler):
                 LOG.append({"event": "cloudup2.stream", "title": obj.get("title")})
                 return self.reply(201, {"id": sid, "url": f"https://cloudup.com/{sid}"})
             if self.path == "/new/items":
-                for field in ("filename", "size", "stream_id"):
+                for field in ("filename", "size"):
                     if not obj.get(field):
                         return self.fail(400, f"{field} is required.")
+                if not obj.get("stream_id"):
+                    # Like the real service: an item without a stream gets one of its own.
+                    obj["stream_id"] = f"cNew{len(STATE['streams2']) + 1}"
+                    STATE["streams2"].add(obj["stream_id"])
+                    LOG.append({"event": "cloudup2.stream", "title": obj.get("title")})
                 if obj["stream_id"] not in STATE["streams2"]:
                     return self.fail(404, "no such stream")
                 iid = f"iNew{len(STATE['items2']) + 1}"
@@ -135,8 +140,8 @@ class Handler(BaseHTTPRequestHandler):
                 STATE["items2"][iid] = {"stream": obj["stream_id"], "key": key, "size": obj["size"], "complete": False}
                 LOG.append({"event": "cloudup2.item", "filename": obj["filename"], "size": obj["size"], "mime": obj.get("mime")})
                 # No s3_key or policy: the rebuilt API hands out one presigned address.
-                return self.reply(200, {"id": iid, "url": f"https://cloudup.com/{iid}", "direct_url": f"https://cldup.com/{key}",
-                                        "s3_url": f"{BASE}/new-s3/{iid}?X-Amz-Signature=test"})
+                return self.reply(200, {"id": iid, "stream_id": obj["stream_id"], "url": f"https://cloudup.com/{iid}",
+                                        "direct_url": f"https://cldup.com/{key}", "s3_url": f"{BASE}/new-s3/{iid}?X-Amz-Signature=test"})
             return self.fail(404, "no route")
         # CloudUp
         if self.path.startswith("/1/"):

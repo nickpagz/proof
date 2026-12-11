@@ -50,8 +50,9 @@ struct CloudUpAccount: Codable, Equatable {
 /// Original API (api.cloudup.com/1, Basic auth): POST /streams, POST /items (answers with an S3
 /// upload policy), POST the file to S3 as a form, then PATCH the item complete.
 ///
-/// Rebuilt CloudUp (same host without /1, Bearer token): POST /streams, POST /items (answers with
-/// a presigned S3 address), PUT the file there, then PATCH the item complete.
+/// Rebuilt CloudUp (same host without /1, Bearer token): POST /items without a stream, which
+/// makes the item its own stream and answers with a presigned S3 address, PUT the file there,
+/// then PATCH the item complete.
 ///
 /// Delete removes the stream and the item with it on both.
 struct CloudUpProvider: ShareProvider {
@@ -307,13 +308,12 @@ struct CloudUpProvider: ShareProvider {
 
     private func uploadModern(_ file: ShareFile, account: CloudUpAccount,
                               progress: @escaping @Sendable (Double) -> Void) async throws -> ShareResult {
-        let stream = try await modernJSON("POST", "streams", body: ["title": file.title])
-        guard let streamID = stream["id"] as? String else { throw ShareError.unexpected("CloudUp created a stream without an id") }
+        // Without a stream_id CloudUp makes a stream for the item, named after it.
+        let item = try await modernJSON("POST", "items", body: [
+            "filename": file.filename, "mime": file.mimeType, "size": file.byteCount, "title": file.title,
+        ])
+        guard let streamID = item["stream_id"] as? String else { throw ShareError.unexpected("CloudUp created an item without a stream") }
         do {
-            let item = try await modernJSON("POST", "items", body: [
-                "filename": file.filename, "mime": file.mimeType, "size": file.byteCount,
-                "stream_id": streamID, "title": file.title,
-            ])
             guard let itemID = item["id"] as? String,
                   let s3URL = (item["s3_url"] as? String).flatMap(Self.secure) else {
                 throw ShareError.unexpected("CloudUp didn't say where to upload the file")

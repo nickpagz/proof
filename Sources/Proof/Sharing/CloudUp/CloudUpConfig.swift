@@ -9,9 +9,8 @@ enum CloudUpAPI: String, Codable {
     case modern
 }
 
-/// Where CloudUp lives and how Proof identifies itself to the rebuilt service. The OAuth app's ID
-/// and secret are injected into the built bundle's Info.plist by Scripts/bundle.sh from
-/// .secrets/cloudup.env; neither is in git.
+/// Where CloudUp lives and how Proof identifies itself to the rebuilt service. Proof is a public
+/// OAuth client: it signs in with PKCE alone, so its app ID is all it needs and none of it is secret.
 enum CloudUpConfig {
     /// The original API's address. `PROOF_CLOUDUP_API` points it at a test or staging server.
     static var legacyBase: URL {
@@ -47,16 +46,12 @@ enum CloudUpConfig {
     /// Must match the redirect URL registered on the CloudUp OAuth app, byte for byte.
     static let redirectURI = "http://127.0.0.1:52633/callback"
 
-    static let infoPlistClientIDKey = "ProofCloudUpClientID"
-    static let infoPlistSecretKey = "ProofCloudUpClientSecret"
+    /// The app CloudUp has registered for Proof.
+    static let defaultClientID = "proof"
 
     /// Against a test or staging server (`PROOF_CLOUDUP_API`) the app can come from the
     /// environment, since each CloudUp server has its own registered apps.
-    static var clientID: String { testValue("PROOF_CLOUDUP_CLIENT_ID") ?? infoValue(infoPlistClientIDKey) ?? "" }
-    static var clientSecret: String? { testValue("PROOF_CLOUDUP_CLIENT_SECRET") ?? infoValue(infoPlistSecretKey) }
-
-    /// Browser sign-in needs both halves of the OAuth app.
-    static var isConfigured: Bool { !clientID.isEmpty && clientSecret != nil }
+    static var clientID: String { testValue("PROOF_CLOUDUP_CLIENT_ID") ?? defaultClientID }
 
     // MARK: Which API
 
@@ -88,12 +83,6 @@ enum CloudUpConfig {
     private static func testValue(_ name: String) -> String? {
         let env = ProcessInfo.processInfo.environment
         guard env["PROOF_CLOUDUP_API"] != nil, let value = env[name], !value.isEmpty else { return nil }
-        return value
-    }
-
-    private static func infoValue(_ key: String) -> String? {
-        guard let value = Bundle.main.object(forInfoDictionaryKey: key) as? String,
-              !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         return value
     }
 }
