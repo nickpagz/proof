@@ -44,6 +44,14 @@ enum ShareDestination: String, CaseIterable, Codable, Identifiable {
     var label: String { provider?.label ?? "None" }
 }
 
+enum CaptureSaveDestination: String, CaseIterable, Codable, Identifiable {
+    case local, cloudup, wordpress
+
+    var id: String { rawValue }
+    var provider: ProviderKind? { ProviderKind(rawValue: rawValue) }
+    var label: String { provider?.label ?? "Local Captures Folder" }
+}
+
 /// What the recording window saves, copies, drags and shares.
 enum VideoFormat: String, CaseIterable, Codable, Identifiable {
     case mp4, gif
@@ -145,6 +153,7 @@ struct Preferences: Codable, Equatable {
     // Shortcuts, keyed by `HotKeyAction.rawValue`. A missing key means the action's default; an
     // explicit `nil` shortcut (stored as an empty record) means the user cleared it.
     var shortcuts: [String: Shortcut?] = [:]
+    var captureSaveDestination: CaptureSaveDestination = .local
 
     // Sharing: which service fills each editor button, and what happens after an upload.
     var privateDestination: ShareDestination = .cloudup
@@ -198,7 +207,7 @@ struct Preferences: Codable, Equatable {
         case recordingCountdown, recordingFrameRate, recordAtFullResolution, videoFormat, gifSize
         case quickAccessPosition, quickAccessAutoCloseSeconds, quickAccessCloseAfterDrag
         case privateDestination, publicDestination, copyLinkAfterShare, wordpressRandomFileNames
-        case shortcuts, launchAtLogin, checkForUpdatesAutomatically, previousArea
+        case shortcuts, captureSaveDestination, launchAtLogin, checkForUpdatesAutomatically, previousArea
         case allowAgents, agentFolderPath
     }
 
@@ -247,6 +256,8 @@ struct Preferences: Codable, Equatable {
         copyLinkAfterShare = try c.decodeIfPresent(Bool.self, forKey: .copyLinkAfterShare) ?? d.copyLinkAfterShare
         wordpressRandomFileNames = try c.decodeIfPresent(Bool.self, forKey: .wordpressRandomFileNames) ?? d.wordpressRandomFileNames
         shortcuts = try c.decodeIfPresent([String: Shortcut?].self, forKey: .shortcuts) ?? d.shortcuts
+        captureSaveDestination = try c.decodeIfPresent(String.self, forKey: .captureSaveDestination)
+            .flatMap(CaptureSaveDestination.init(rawValue:)) ?? d.captureSaveDestination
         launchAtLogin = try c.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? d.launchAtLogin
         checkForUpdatesAutomatically = try c.decodeIfPresent(Bool.self, forKey: .checkForUpdatesAutomatically) ?? d.checkForUpdatesAutomatically
         previousArea = try c.decodeIfPresent(CGRect.self, forKey: .previousArea)

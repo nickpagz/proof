@@ -563,6 +563,12 @@ private struct ShortcutSettings: View {
                             .help("Clear")
                         }
                     }
+                    if action == .captureAndSave {
+                        Picker("Capture & Save destination", selection: $state.prefs.captureSaveDestination) {
+                            ForEach(CaptureSaveDestination.allCases) { Text($0.label).tag($0) }
+                        }
+                        .help("Cloud destinations upload the capture and copy its link.")
+                    }
                 }
                 Button("Restore Defaults") { state.prefs.shortcuts = [:] }
             }

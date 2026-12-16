@@ -19,6 +19,11 @@ enum AppInfo {
     }()
 }
 
+enum CaptureOutput: Equatable {
+    case editor
+    case save(CaptureSaveDestination)
+}
+
 /// Owns preferences and runs every capture from trigger to Quick Access thumbnail.
 @MainActor @Observable
 final class AppState {
@@ -56,8 +61,8 @@ final class AppState {
     @ObservationIgnored var onMenuNeedsUpdate: (() -> Void)?
     @ObservationIgnored var openSettingsHandler: (() -> Void)?
 
-    init() {
-        prefs = Preferences.load()
+    init(prefs: Preferences = Preferences.load()) {
+        self.prefs = prefs
         quickAccess.delegate = self
         sharing.prefs = { [weak self] in self?.prefs ?? Preferences() }
         sharing.openSharingSettings = { [weak self] in self?.settingsTab = .sharing; self?.openSettings() }
@@ -125,6 +130,11 @@ final class AppState {
         switch action {
         case .allInOne: Task { await runOverlay(startMode: .area, allInOne: true) }
         case .captureArea: Task { await runOverlay(startMode: .area, allInOne: false) }
+        case .captureAndAnnotate:
+            Task { await runOverlay(startMode: .area, allInOne: false, output: .editor) }
+        case .captureAndSave:
+            let destination = prefs.captureSaveDestination
+            Task { await runOverlay(startMode: .area, allInOne: false, output: .save(destination)) }
         case .captureWindow: Task { await runOverlay(startMode: .window, allInOne: false) }
         case .scrollingCapture:
             // Pressed again, it starts the waiting capture or finishes the running one.
@@ -154,7 +164,8 @@ final class AppState {
         return false
     }
 
-    func runOverlay(startMode: SelectionOverlay.Mode, allInOne: Bool, timer: Bool = false, record: Bool = false, scrolling: Bool = false) async {
+    func runOverlay(startMode: SelectionOverlay.Mode, allInOne: Bool, timer: Bool = false, record: Bool = false,
+                    scrolling: Bool = false, output: CaptureOutput? = nil) async {
         guard !isCapturing, !recorder.isActive, !scroller.isActive, ensurePermission() else { return }
         isCapturing = true
         defer { isCapturing = false }
@@ -177,7 +188,10 @@ final class AppState {
         let result = await overlay.run()
         // Hand focus back to the app being captured, unless the capture opened in the editor. A
         // recording or scrolling capture keeps it on its bar, so Return and Escape reach it.
-        defer { if !prefs.capturesOpenEditor && !record && !scrolling { previousApp?.activate() } }
+        defer {
+            let opensEditor = output.map { $0 == .editor } ?? prefs.capturesOpenEditor
+            if !opensEditor && !record && !scrolling { previousApp?.activate() }
+        }
 
         if record {
             switch result {
@@ -220,20 +234,20 @@ final class AppState {
             prefs.previousArea = rect
             if timer {
                 guard await CountdownHUD.run(seconds: prefs.selfTimerSeconds) else { return }
-                await captureArea(rect, appName: appName, frozen: nil)
+                await captureArea(rect, appName: appName, frozen: nil, output: output)
             } else {
-                await captureArea(rect, appName: appName, frozen: prefs.freezeScreen ? overlay : nil)
+                await captureArea(rect, appName: appName, frozen: prefs.freezeScreen ? overlay : nil, output: output)
             }
         case .selfTimer(let rect):
             prefs.previousArea = rect
             guard await CountdownHUD.run(seconds: prefs.selfTimerSeconds) else { return }
-            await captureArea(rect, appName: appName, frozen: nil)
+            await captureArea(rect, appName: appName, frozen: nil, output: output)
         case .window(let window):
-            await captureWindow(window)
+            await captureWindow(window, output: output)
         case .fullscreen(let displayID):
-            await captureFullscreen(displayID: displayID, alreadyCapturing: true)
+            await captureFullscreen(displayID: displayID, alreadyCapturing: true, output: output)
         case .previousArea:
-            if let rect = prefs.previousArea { await captureArea(rect, appName: appName, frozen: nil) }
+            if let rect = prefs.previousArea { await captureArea(rect, appName: appName, frozen: nil, output: output) }
         case .recordArea(let rect):
             prefs.previousArea = rect
             startRecording(.area(rect))
@@ -299,7 +313,7 @@ final class AppState {
         await captureArea(rect, appName: ScreenGrabber.frontmostAppName, frozen: nil)
     }
 
-    func captureFullscreen(displayID: CGDirectDisplayID, alreadyCapturing: Bool = false) async {
+    func captureFullscreen(displayID: CGDirectDisplayID, alreadyCapturing: Bool = false, output: CaptureOutput? = nil) async {
         if !alreadyCapturing {
             guard !isCapturing, ensurePermission() else { return }
             isCapturing = true
@@ -308,13 +322,14 @@ final class AppState {
         let bounds = CGDisplayBounds(displayID)
         do {
             let image = try await ScreenGrabber.capture(displayID: displayID, hideDesktopIcons: prefs.hideDesktopIcons)
-            finish(Capture(image: image, pointSize: bounds.size, kind: .fullscreen, appName: ScreenGrabber.frontmostAppName, date: Date()))
+            finish(Capture(image: image, pointSize: bounds.size, kind: .fullscreen, appName: ScreenGrabber.frontmostAppName, date: Date()),
+                   output: output)
         } catch {
             report(error)
         }
     }
 
-    private func captureArea(_ rect: CGRect, appName: String?, frozen overlay: SelectionOverlay?) async {
+    private func captureArea(_ rect: CGRect, appName: String?, frozen overlay: SelectionOverlay?, output: CaptureOutput? = nil) async {
         do {
             let image: CGImage
             if let overlay, let displayID = ScreenGeometry.displayID(containing: rect),
@@ -323,16 +338,16 @@ final class AppState {
             } else {
                 image = try await ScreenGrabber.capture(rect: rect, hideDesktopIcons: prefs.hideDesktopIcons)
             }
-            finish(Capture(image: image, pointSize: rect.size, kind: .area, appName: appName, date: Date()))
+            finish(Capture(image: image, pointSize: rect.size, kind: .area, appName: appName, date: Date()), output: output)
         } catch {
             report(error)
         }
     }
 
-    private func captureWindow(_ window: PickableWindow) async {
+    private func captureWindow(_ window: PickableWindow, output: CaptureOutput? = nil) async {
         do {
             let (image, size) = try await ScreenGrabber.capture(windowID: window.id, shadow: prefs.windowBackground == .shadow)
-            finish(Capture(image: image, pointSize: size, kind: .window, appName: window.ownerName, date: Date()))
+            finish(Capture(image: image, pointSize: size, kind: .window, appName: window.ownerName, date: Date()), output: output)
         } catch {
             report(error)
         }
@@ -348,9 +363,13 @@ final class AppState {
 
     // MARK: After capture
 
-    private func finish(_ capture: Capture) {
+    func finish(_ capture: Capture, output: CaptureOutput? = nil) {
         if prefs.playSound { ShutterSound.play() }
-        if prefs.afterCapture == .editor {
+        if case .save(let destination) = output {
+            saveCapture(capture, to: destination)
+            return
+        }
+        if output == .editor || prefs.afterCapture == .editor {
             Log.note("captured \(capture.kind.rawValue) \(capture.image.width)x\(capture.image.height) → editor")
             // The item isn't shown; it carries the capture so Save as… can name it.
             openEditor(for: QuickAccessItem(capture: capture, savedURL: nil))
@@ -373,6 +392,19 @@ final class AppState {
         } else if !prefs.showQuickAccess && !prefs.saveAfterCapture && !prefs.copyAfterCapture {
             // Nothing else would keep the capture; don't lose it.
             ImageExporter.copyToClipboard(capture.image, pointSize: capture.pointSize, file: nil)
+        }
+    }
+
+    private func saveCapture(_ capture: Capture, to destination: CaptureSaveDestination) {
+        if let provider = destination.provider {
+            let panel = quickAccess.show(QuickAccessItem(capture: capture, savedURL: nil))
+            sharing.shareAndCopyLink(capture.image, pointSize: capture.pointSize, title: fileName(for: capture),
+                                     provider: provider, from: panel)
+        } else {
+            let savedURL = save(capture)
+            if prefs.showQuickAccess || savedURL == nil {
+                quickAccess.show(QuickAccessItem(capture: capture, savedURL: savedURL))
+            }
         }
     }
 

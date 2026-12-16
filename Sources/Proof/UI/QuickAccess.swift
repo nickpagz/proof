@@ -49,8 +49,11 @@ final class QuickAccessController {
 
     var hasRecentlyClosed: Bool { lastClosed != nil }
 
-    func show(_ item: QuickAccessItem) {
-        show(QuickAccessPanel(item: item, controller: self))
+    @discardableResult
+    func show(_ item: QuickAccessItem) -> any ShareSink {
+        let panel = QuickAccessPanel(item: item, controller: self)
+        show(panel)
+        return panel
     }
 
     private func show(_ panel: QuickAccessPanel) {

@@ -18,10 +18,19 @@ protocol ShareSink: AnyObject {
 final class SharingController {
     let history: ShareHistory
     @ObservationIgnored private let makeProvider: (ProviderKind) -> ShareProvider
+    @ObservationIgnored private let draftsFolder: URL
+    @ObservationIgnored private let writeLink: (URL) -> Bool
 
-    init(history: ShareHistory? = nil, makeProvider: @escaping (ProviderKind) -> ShareProvider = ShareProviders.make) {
+    init(history: ShareHistory? = nil, makeProvider: @escaping (ProviderKind) -> ShareProvider = ShareProviders.make,
+         draftsFolder: URL = AppInfo.draftsFolder, writeLink: ((URL) -> Bool)? = nil) {
         self.history = history ?? ShareHistory()
         self.makeProvider = makeProvider
+        self.draftsFolder = draftsFolder
+        self.writeLink = writeLink ?? { url in
+            let pasteboard = NSPasteboard.general
+            pasteboard.clearContents()
+            return pasteboard.setString(url.absoluteString, forType: .string)
+        }
     }
 
     // CloudUp sign-in form
@@ -80,12 +89,27 @@ final class SharingController {
 
     func share(_ image: CGImage, pointSize: CGSize, title: String, from sink: ShareSink, visibility: ShareVisibility) {
         guard let provider = readyProvider(for: visibility, sink: sink) else { return }
+        share(image, pointSize: pointSize, title: title, with: provider, visibility: visibility, from: sink)
+    }
+
+    func shareAndCopyLink(_ image: CGImage, pointSize: CGSize, title: String, provider kind: ProviderKind, from sink: ShareSink) {
+        let provider = makeProvider(kind)
+        guard provider.isReady else {
+            sink.flash("Sign in to \(kind.label) first")
+            return
+        }
+        share(image, pointSize: pointSize, title: title, with: provider,
+              visibility: kind == .wordpress ? .public : .private, from: sink, copyLink: true)
+    }
+
+    private func share(_ image: CGImage, pointSize: CGSize, title: String, with provider: ShareProvider,
+                       visibility: ShareVisibility, from sink: ShareSink, copyLink: Bool? = nil) {
         let prefs = prefs()
         var options = ImageExporter.Options(prefs)
         // Prefer formats that open everywhere a link might be pasted.
         if options.format != .jpeg { options.format = .png }
         let name = FileNaming.sanitize(title)
-        let fileURL = AppInfo.draftsFolder.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let fileURL = draftsFolder.appendingPathComponent(UUID().uuidString, isDirectory: true)
             .appendingPathComponent(uploadName(name, for: provider)).appendingPathExtension(options.format.fileExtension)
         do {
             try ImageExporter.write(image, pointSize: pointSize, to: fileURL, options: options)
@@ -98,14 +122,14 @@ final class SharingController {
         let file = ShareFile(url: fileURL, filename: fileURL.lastPathComponent,
                              mimeType: options.format == .jpeg ? "image/jpeg" : "image/png", byteCount: bytes,
                              pixelSize: CGSize(width: image.width, height: image.height), title: name)
-        send(file, with: provider, visibility: visibility, from: sink)
+        send(file, with: provider, visibility: visibility, from: sink, copyLink: copyLink)
     }
 
     /// Uploads a finished file, such as a recording, to the service behind `visibility`.
     func share(file url: URL, title: String, mimeType: String, pixelSize: CGSize?, from sink: ShareSink, visibility: ShareVisibility) {
         guard let provider = readyProvider(for: visibility, sink: sink) else { return }
         let name = FileNaming.sanitize(title)
-        let copy = AppInfo.draftsFolder.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let copy = draftsFolder.appendingPathComponent(UUID().uuidString, isDirectory: true)
             .appendingPathComponent(uploadName(name, for: provider)).appendingPathExtension(url.pathExtension)
         do {
             // A clone on APFS: instant, and no extra space until one of them changes.
@@ -131,7 +155,7 @@ final class SharingController {
             throw ShareError.notConfigured("Proof isn't signed in to \(provider.kind.label). Ask the person to sign in under Settings → Sharing.")
         }
         let name = FileNaming.sanitize(url.deletingPathExtension().lastPathComponent)
-        let folder = AppInfo.draftsFolder.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let folder = draftsFolder.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let copy = folder.appendingPathComponent(uploadName(name, for: provider)).appendingPathExtension(url.pathExtension)
         defer { try? FileManager.default.removeItem(at: folder) }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -147,8 +171,9 @@ final class SharingController {
     }
 
     /// Uploads `file`, which sits alone in a drafts folder that goes once it's done.
-    private func send(_ file: ShareFile, with provider: ShareProvider, visibility: ShareVisibility, from sink: ShareSink) {
-        let prefs = prefs()
+    private func send(_ file: ShareFile, with provider: ShareProvider, visibility: ShareVisibility, from sink: ShareSink,
+                      copyLink: Bool? = nil) {
+        let shouldCopy = copyLink ?? prefs().copyLinkAfterShare
         sink.uploadProgress = 0
         sink.uploadLabel = "Uploading to \(provider.kind.label)…"
         Task {
@@ -161,8 +186,10 @@ final class SharingController {
                     }
                 }
                 sink.uploadProgress = nil
-                finish(result, title: file.title, visibility: visibility, prefs: prefs)
-                sink.shareSucceeded(ShareConfirmation(service: provider.kind.label, url: result.url, copied: prefs.copyLinkAfterShare))
+                history.add(ShareRecord(date: Date(), title: file.title, visibility: visibility, result: result))
+                let copied = shouldCopy && self.copyLink(result.url)
+                Log.note("shared \(visibility.rawValue) → \(result.url.absoluteString)")
+                sink.shareSucceeded(ShareConfirmation(service: provider.kind.label, url: result.url, copied: copied))
             } catch {
                 sink.uploadProgress = nil
                 Log.note("share to \(provider.kind.label) failed: \(error.localizedDescription)")
@@ -171,16 +198,9 @@ final class SharingController {
         }
     }
 
-    private func finish(_ result: ShareResult, title: String, visibility: ShareVisibility, prefs: Preferences) {
-        history.add(ShareRecord(date: Date(), title: title, visibility: visibility, result: result))
-        if prefs.copyLinkAfterShare { copyLink(result.url) }
-        Log.note("shared \(visibility.rawValue) → \(result.url.absoluteString)")
-    }
-
-    func copyLink(_ url: URL) {
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        pasteboard.setString(url.absoluteString, forType: .string)
+    @discardableResult
+    func copyLink(_ url: URL) -> Bool {
+        writeLink(url)
     }
 
     // MARK: History
