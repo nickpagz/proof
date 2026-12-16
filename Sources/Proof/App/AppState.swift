@@ -125,6 +125,7 @@ final class AppState {
         switch action {
         case .allInOne: Task { await runOverlay(startMode: .area, allInOne: true) }
         case .captureArea: Task { await runOverlay(startMode: .area, allInOne: false) }
+        case .captureText: Task { await runOverlay(startMode: .area, allInOne: false, textOnly: true) }
         case .captureWindow: Task { await runOverlay(startMode: .window, allInOne: false) }
         case .scrollingCapture:
             // Pressed again, it starts the waiting capture or finishes the running one.
@@ -154,7 +155,8 @@ final class AppState {
         return false
     }
 
-    func runOverlay(startMode: SelectionOverlay.Mode, allInOne: Bool, timer: Bool = false, record: Bool = false, scrolling: Bool = false) async {
+    func runOverlay(startMode: SelectionOverlay.Mode, allInOne: Bool, timer: Bool = false, record: Bool = false,
+                    scrolling: Bool = false, textOnly: Bool = false) async {
         guard !isCapturing, !recorder.isActive, !scroller.isActive, ensurePermission() else { return }
         isCapturing = true
         defer { isCapturing = false }
@@ -164,10 +166,11 @@ final class AppState {
         var options = SelectionOverlay.Options()
         options.startMode = startMode
         options.allInOne = allInOne
+        options.textOnly = textOnly
         options.showMagnifier = prefs.showMagnifier
         options.showCrosshair = prefs.showCrosshair
         options.hideDesktopIcons = prefs.hideDesktopIcons
-        // Only a plain area capture is cut from the snapshots (captureArea below).
+        // Area screenshots and text captures can use the frozen snapshot.
         options.freezeScreen = prefs.freezeScreen && !timer && !record && !scrolling
         options.hasPreviousArea = prefs.previousArea != nil
         options.recording = record
@@ -181,7 +184,7 @@ final class AppState {
 
         if record {
             switch result {
-            case .cancelled:
+            case .cancelled, .text:
                 break
             case .area(let rect), .selfTimer(let rect), .recordArea(let rect), .scrollArea(let rect):
                 prefs.previousArea = rect
@@ -198,7 +201,7 @@ final class AppState {
 
         if scrolling {
             switch result {
-            case .cancelled:
+            case .cancelled, .text:
                 break
             case .area(let rect), .selfTimer(let rect), .recordArea(let rect), .scrollArea(let rect):
                 prefs.previousArea = rect
@@ -216,6 +219,10 @@ final class AppState {
         switch result {
         case .cancelled:
             return
+        case .text(let rect):
+            prefs.previousArea = rect
+            await captureText(in: rect, frozen: prefs.freezeScreen ? overlay : nil)
+            if prefs.capturesOpenEditor { previousApp?.activate() }
         case .area(let rect):
             prefs.previousArea = rect
             if timer {
@@ -316,16 +323,43 @@ final class AppState {
 
     private func captureArea(_ rect: CGRect, appName: String?, frozen overlay: SelectionOverlay?) async {
         do {
-            let image: CGImage
-            if let overlay, let displayID = ScreenGeometry.displayID(containing: rect),
-               let snapshot = overlay.snapshot(for: displayID), let cropped = Self.crop(snapshot, displayID: displayID, to: rect) {
-                image = cropped
-            } else {
-                image = try await ScreenGrabber.capture(rect: rect, hideDesktopIcons: prefs.hideDesktopIcons)
-            }
+            let image = try await areaImage(in: rect, frozen: overlay)
             finish(Capture(image: image, pointSize: rect.size, kind: .area, appName: appName, date: Date()))
         } catch {
             report(error)
+        }
+    }
+
+    private func areaImage(in rect: CGRect, frozen overlay: SelectionOverlay?) async throws -> CGImage {
+        if let overlay, let displayID = ScreenGeometry.displayID(containing: rect),
+           let snapshot = overlay.snapshot(for: displayID), let cropped = Self.crop(snapshot, displayID: displayID, to: rect) {
+            return cropped
+        }
+        return try await ScreenGrabber.capture(rect: rect, hideDesktopIcons: prefs.hideDesktopIcons)
+    }
+
+    private func captureText(in rect: CGRect, frozen overlay: SelectionOverlay?) async {
+        let screen = ScreenGeometry.screenUnderMouse
+        let started = ContinuousClock.now
+        CaptureNotice.showOCR("Recognizing text…", on: screen, inProgress: true)
+        do {
+            let image = try await areaImage(in: rect, frozen: overlay)
+            let captured = ContinuousClock.now
+            let text = try await TextRecognition.recognize(image, preferredLanguage: prefs.textRecognitionLanguage)
+            Log.note("OCR finished: capture \(started.duration(to: captured)), recognition \(captured.duration(to: .now))")
+            guard !text.isEmpty else {
+                CaptureNotice.showOCR("No text found", on: screen)
+                return
+            }
+            NSPasteboard.general.clearContents()
+            if NSPasteboard.general.setString(text, forType: .string) {
+                CaptureNotice.showTextCopied(on: screen)
+            } else {
+                CaptureNotice.showOCR("Couldn’t copy text", symbol: "exclamationmark.triangle", on: screen)
+            }
+        } catch {
+            Log.note("text capture failed: \(error.localizedDescription)")
+            CaptureNotice.showOCR("Couldn’t capture text", symbol: "exclamationmark.triangle", on: screen)
         }
     }
 

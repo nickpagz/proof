@@ -7,6 +7,7 @@ enum URLCommands {
     static let commands: [String: HotKeyAction] = [
         "all-in-one": .allInOne,
         "capture-area": .captureArea,
+        "capture-text": .captureText,
         "capture-previous-area": .capturePreviousArea,
         "capture-fullscreen": .captureFullscreen,
         "capture-window": .captureWindow,

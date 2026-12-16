@@ -94,7 +94,7 @@ struct Shortcut: Codable, Equatable, Hashable {
 
 /// Everything a global shortcut can trigger.
 enum HotKeyAction: String, CaseIterable, Identifiable {
-    case allInOne, captureArea, capturePreviousArea, captureFullscreen, captureWindow, scrollingCapture, selfTimer
+    case allInOne, captureArea, captureText, capturePreviousArea, captureFullscreen, captureWindow, scrollingCapture, selfTimer
     case recordScreen, toggleDesktopIcons, restoreLastCapture
 
     var id: String { rawValue }
@@ -103,6 +103,7 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         switch self {
         case .allInOne: return "All-In-One"
         case .captureArea: return "Capture Area"
+        case .captureText: return "OCR"
         case .capturePreviousArea: return "Capture Previous Area"
         case .captureFullscreen: return "Capture Fullscreen"
         case .captureWindow: return "Capture Window"
@@ -118,6 +119,7 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         switch self {
         case .allInOne: return "square.dashed.inset.filled"
         case .captureArea: return "viewfinder"
+        case .captureText: return "text.viewfinder"
         case .capturePreviousArea: return "arrow.counterclockwise"
         case .captureFullscreen: return "display"
         case .captureWindow: return "macwindow"

@@ -23,6 +23,9 @@ capture on your Mac unless you decide to share it.
   as last time. A crosshair and magnifier help you land on the right pixel.
 - **All-In-One** (⇧⌘5) keeps the selection adjustable, with handles and a toolbar to switch modes
   or start the self-timer.
+- **OCR** copies text from a selected area with on-device Apple Vision. Use the
+  All-In-One toolbar or assign OCR its own shortcut in Settings → Shortcuts.
+  Settings → Screenshots lets Vision detect the language or use a language you choose.
 - **Scrolling capture** turns a long page into one image: drag over the part that scrolls, press
   Start, scroll slowly down or to the right, then Done. Or press Auto-scroll and Proof scrolls down
   to the end of the page by itself (it needs Accessibility, and pauses while the pointer is outside
@@ -59,7 +62,7 @@ capture on your Mac unless you decide to share it.
   `proof://` links for Raycast, Alfred and Shortcuts.
 - Talks to GitHub once a day to look for a new version. No analytics, nothing else.
 
-Coming next: capture history, text recognition, pinning, and S3-compatible
+Coming next: capture history, pinning, and S3-compatible
 storage as another sharing destination. See [PLAN.md](PLAN.md) if you have it locally.
 
 ## Install
@@ -94,7 +97,7 @@ While selecting: **Space** switches to window mode, **Space while dragging** mov
 **Shift** makes a square, **Option** draws from the centre, the **arrow keys** nudge (Shift for
 10 points, Option to resize), **Escape** cancels.
 
-`proof://capture-area`, `capture-previous-area`, `capture-fullscreen`, `capture-window`,
+`proof://capture-area`, `capture-text`, `capture-previous-area`, `capture-fullscreen`, `capture-window`,
 `scrolling-capture`, `all-in-one`, `self-timer`, `record-screen`, `toggle-desktop-icons`, `restore-recently-closed` and `open-settings`
 do what they say.
 

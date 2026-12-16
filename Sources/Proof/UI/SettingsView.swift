@@ -244,6 +244,19 @@ private struct AgentSettings: View {
 
 private struct CaptureSettings: View {
     @Bindable var state: AppState
+    @State private var recognitionLanguages = TextRecognition.supportedLanguages
+
+    private func languageName(_ identifier: String) -> String {
+        Locale.current.localizedString(forIdentifier: identifier) ?? identifier
+    }
+
+    private var recognitionLanguage: Binding<String?> {
+        Binding {
+            guard let language = state.prefs.textRecognitionLanguage,
+                  recognitionLanguages.contains(language) else { return nil }
+            return language
+        } set: { state.prefs.textRecognitionLanguage = $0 }
+    }
 
     var body: some View {
         Form {
@@ -272,6 +285,18 @@ private struct CaptureSettings: View {
                     Text("5 seconds").tag(5)
                     Text("10 seconds").tag(10)
                 }
+            }
+            Section("OCR") {
+                Picker("Recognition language", selection: recognitionLanguage) {
+                    Text("Automatic").tag(String?.none)
+                    ForEach(recognitionLanguages.sorted {
+                        languageName($0).localizedStandardCompare(languageName($1)) == .orderedAscending
+                    }, id: \.self) { language in
+                        Text(languageName(language)).tag(Optional(language))
+                    }
+                }
+                Text("Choose OCR in All-In-One or assign a shortcut in Shortcuts.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section {
                 Text("While selecting: drag for an area, Space to switch to window mode, Space while dragging to move the selection, Shift for a square, Option to draw from the centre, arrow keys to nudge, Escape to cancel.")

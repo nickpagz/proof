@@ -151,7 +151,7 @@ final class AgentTools {
             appName = nil
             what = "the area \(Int(rect.minX)), \(Int(rect.minY)), \(Int(rect.width)) × \(Int(rect.height))"
         }
-        AgentNotice.show("\(client) is scrolling \(appName ?? "part of the screen")")
+        CaptureNotice.show("\(client) is scrolling \(appName ?? "part of the screen")")
         record?(client, "started a scrolling capture of \(what)")
         let scroller = state.scroller
         let (capture, complete) = try await withTaskCancellationHandler {
@@ -201,6 +201,8 @@ final class AgentTools {
         try? await Task.sleep(for: .milliseconds(150))
         let prefs = state.prefs
         switch result {
+        case .text:
+            throw AgentError("Text capture is only available from Proof’s capture controls.")
         case .cancelled:
             throw AgentError("The person didn't pick anything: they pressed Escape, or \(seconds) seconds passed.")
         case .window(let window):
@@ -254,7 +256,7 @@ final class AgentTools {
             }
         }
         NSApp.activate(ignoringOtherApps: true)
-        AgentNotice.show("\(client) opened a screenshot for you to edit")
+        CaptureNotice.show("\(client) opened a screenshot for you to edit")
         record?(client, "opened \(url.lastPathComponent) in the editor")
         var text = "Opened \(url.lastPathComponent) in Proof's editor"
         text += added.isEmpty ? "." : " with \(added.count) annotation\(added.count == 1 ? "" : "s") the person can move, change or delete."
@@ -277,7 +279,7 @@ final class AgentTools {
         let name = FileNaming.name(template: prefs.fileNameTemplate, date: capture.date, appName: capture.appName, kind: capture.kind)
         let url = try destination(args, prefs: prefs, name: name, ext: options.format.fileExtension)
         try ImageExporter.write(capture.image, pointSize: capture.pointSize, to: url, options: options)
-        AgentNotice.show("\(client) \(notice)")
+        CaptureNotice.show("\(client) \(notice)")
         record?(client, "\(notice) → \(url.lastPathComponent)")
         return describe(capture.image, pointSize: capture.pointSize, savedTo: url, intro: "Captured \(what).")
     }
@@ -398,7 +400,7 @@ final class AgentTools {
         let base = URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
         let url = try destination(args, prefs: prefs, name: "\(base) annotated", ext: options.format.fileExtension)
         try ImageExporter.write(rendered, pointSize: outputSize, to: url, options: options)
-        AgentNotice.show("\(client) annotated a screenshot")
+        CaptureNotice.show("\(client) annotated a screenshot")
         record?(client, "annotated → \(url.lastPathComponent)")
         let response = describe(rendered, pointSize: outputSize, savedTo: url, intro: "Drew \(document.annotations.count) annotation\(document.annotations.count == 1 ? "" : "s").")
         return AgentResponse(id: 0, ok: true, text: response.text + "\n" + Self.placements(drawn, layout: AnnotationRenderer.layout(document)),
@@ -481,7 +483,7 @@ final class AgentTools {
             await self?.end(current)
         }
         recording = current
-        AgentNotice.show("\(client) is recording \(what)")
+        CaptureNotice.show("\(client) is recording \(what)")
         record?(client, "started recording \(what)")
         let f = source.frame
         return AgentResponse(id: 0, ok: true, text: "Recording \(what) (\(Int(f.width)) × \(Int(f.height)) points). Do the flow, then call stop_recording. It stops by itself after 2 minutes.")
@@ -526,7 +528,7 @@ final class AgentTools {
         }
         let info = await VideoExport.info(format == .gif ? summary.url : url)
         let bytes = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
-        AgentNotice.show("\(client) saved a recording")
+        CaptureNotice.show("\(client) saved a recording")
         record?(client, "recorded \(current.what) → \(url.lastPathComponent)")
         var text = "Saved: \(url.path)\nLength: \(String(format: "%.1f", summary.duration)) seconds. File size: \(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))."
         if let info, format == .mp4 { text += " Video: \(Int(info.size.width)) × \(Int(info.size.height)) pixels." }
@@ -623,7 +625,7 @@ final class AgentTools {
         let (result, service) = try await state.sharing.upload(file: URL(fileURLWithPath: path), visibility: visibility) { fraction in
             Task { @MainActor in progress(fraction, 1, "Uploading") }
         }
-        AgentNotice.show("\(client) shared a file to \(service)")
+        CaptureNotice.show("\(client) shared a file to \(service)")
         record?(client, "shared \(URL(fileURLWithPath: path).lastPathComponent) → \(result.url.absoluteString)")
         var text = "Shared to \(service): \(result.url.absoluteString)"
         if let direct = result.directURL, direct != result.url { text += "\nDirect link to the file: \(direct.absoluteString)" }

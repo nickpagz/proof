@@ -120,6 +120,8 @@ struct Preferences: Codable, Equatable {
     var windowBackground: WindowBackground = .shadow
     var playSound: Bool = true
     var selfTimerSeconds: Int = 5
+    /// Nil lets Vision detect the language.
+    var textRecognitionLanguage: String?
 
     // Recording. The microphone and computer audio can also be switched on the recording bar,
     // which keeps the choice for next time.
@@ -194,6 +196,7 @@ struct Preferences: Codable, Equatable {
         case saveFolderPath, fileNameTemplate, format, jpegQuality, scaleRetinaTo1x, convertToSRGB
         case afterCapture, confirmUnsavedClose, closeEditorAfterSave, showQuickAccess, saveAfterCapture, copyAfterCapture, openEditorAfterCapture
         case hideDesktopIcons, freezeScreen, showMagnifier, showCrosshair, windowBackground, playSound, selfTimerSeconds
+        case textRecognitionLanguage
         case recordMicrophone, microphoneDeviceID, recordSystemAudio, highlightClicks, showCursorInRecordings
         case recordingCountdown, recordingFrameRate, recordAtFullResolution, videoFormat, gifSize
         case quickAccessPosition, quickAccessAutoCloseSeconds, quickAccessCloseAfterDrag
@@ -229,6 +232,7 @@ struct Preferences: Codable, Equatable {
         windowBackground = try c.decodeIfPresent(WindowBackground.self, forKey: .windowBackground) ?? d.windowBackground
         playSound = try c.decodeIfPresent(Bool.self, forKey: .playSound) ?? d.playSound
         selfTimerSeconds = try c.decodeIfPresent(Int.self, forKey: .selfTimerSeconds) ?? d.selfTimerSeconds
+        textRecognitionLanguage = try c.decodeIfPresent(String.self, forKey: .textRecognitionLanguage)
         recordMicrophone = try c.decodeIfPresent(Bool.self, forKey: .recordMicrophone) ?? d.recordMicrophone
         microphoneDeviceID = try c.decodeIfPresent(String.self, forKey: .microphoneDeviceID)
         recordSystemAudio = try c.decodeIfPresent(Bool.self, forKey: .recordSystemAudio) ?? d.recordSystemAudio

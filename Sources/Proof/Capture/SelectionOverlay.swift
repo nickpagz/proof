@@ -1,14 +1,16 @@
 import AppKit
+import Observation
 import SwiftUI
 
 /// Full-screen overlay for choosing what to capture: drag an area, or press Space and click a
 /// window. One borderless window per display; the selection itself lives here in global points.
-@MainActor
+@MainActor @Observable
 final class SelectionOverlay {
     enum Mode { case area, window }
 
     enum Result {
         case area(CGRect)
+        case text(CGRect)
         case window(PickableWindow)
         case fullscreen(CGDirectDisplayID)
         case previousArea
@@ -24,6 +26,8 @@ final class SelectionOverlay {
         var startMode: Mode = .area
         /// Keep the selection adjustable with handles and a toolbar instead of capturing on release.
         var allInOne = false
+        /// Select an area and recognize its text on release.
+        var textOnly = false
         var showMagnifier = true
         var showCrosshair = true
         var hideDesktopIcons = true
@@ -123,7 +127,17 @@ final class SelectionOverlay {
 
     func confirmSelection() {
         guard let selection, selection.width >= 2, selection.height >= 2 else { return }
-        finish(.area(selection.integral))
+        finish(options.textOnly ? .text(selection.integral) : .area(selection.integral))
+    }
+
+    var canCaptureText: Bool {
+        guard mode == .area, let selection else { return false }
+        return selection.width >= 2 && selection.height >= 2
+    }
+
+    func confirmTextSelection() {
+        guard canCaptureText, let selection else { return }
+        finish(.text(selection.integral))
     }
 
     func redraw() {
@@ -165,6 +179,11 @@ private final class OverlayWindow: NSPanel, CaptureChrome {
 
 // MARK: - View
 
+private final class ToolbarHostingView: NSHostingView<OverlayToolbar> {
+    // The overlay deliberately leaves the app being captured active.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
 private final class OverlayView: NSView {
     // Strong on purpose: AppKit can deliver a last mouse event after the overlay finishes, and an
     // unowned reference would crash there. finish() drops the windows, which ends the cycle.
@@ -203,7 +222,7 @@ private final class OverlayView: NSView {
     override func cursorUpdate(with event: NSEvent) { NSCursor.crosshair.set() }
 
     func installToolbar() {
-        let host = NSHostingView(rootView: OverlayToolbar(overlay: overlay))
+        let host = ToolbarHostingView(rootView: OverlayToolbar(overlay: overlay))
         host.translatesAutoresizingMaskIntoConstraints = false
         addSubview(host)
         NSLayoutConstraint.activate([
@@ -309,7 +328,7 @@ private final class OverlayView: NSView {
         guard drag != nil, overlay.mode == .area else { return }
         guard let selection = overlay.selection, selection.width >= 2, selection.height >= 2 else {
             // A click without a drag captures the window under the pointer, like macOS does.
-            if case .creating = drag, !overlay.options.allInOne,
+            if case .creating = drag, !overlay.options.allInOne, !overlay.options.textOnly,
                let window = ScreenGrabber.pickableWindows().first(where: { $0.frame.contains(global(event)) }) {
                 overlay.finish(.window(window))
             } else {
@@ -331,7 +350,7 @@ private final class OverlayView: NSView {
         case 49: // Space
             if case .creating = drag, let selection = overlay.selection {
                 if spaceMoveOrigin == nil { spaceMoveOrigin = (overlay.mouse, selection) }
-            } else if drag == nil, !event.isARepeat {
+            } else if drag == nil, !event.isARepeat, !overlay.options.textOnly {
                 overlay.toggleMode()
             }
         case 123, 124, 125, 126: // arrows nudge the selection; Shift = 10 pt
@@ -467,6 +486,10 @@ private final class OverlayView: NSView {
                 : "Click a window to record it  ·  Space for an area  ·  Esc cancels"
             drawLabel(hint, at: NSPoint(x: bounds.midX, y: bounds.maxY - 64), centered: true)
         }
+        if overlay.options.textOnly, overlay.selection == nil, displayBounds.contains(overlay.mouse) {
+            drawLabel("Drag over the text to copy it  ·  Esc cancels",
+                      at: NSPoint(x: bounds.midX, y: bounds.maxY - 64), centered: true)
+        }
         if let prompt = overlay.options.prompt, overlay.selection == nil, displayBounds.contains(overlay.mouse) {
             let how = overlay.mode == .area ? "Drag over it  ·  Space to pick a window" : "Click a window  ·  Space to drag an area"
             drawLabel("\(prompt)  ·  \(how)  ·  Esc cancels", at: NSPoint(x: bounds.midX, y: bounds.maxY - 64), centered: true)
@@ -565,6 +588,10 @@ private struct OverlayToolbar: View {
             button("Record", "record.circle") {
                 if let selection = overlay.selection, selection.width >= 2 { overlay.finish(.recordArea(selection.integral)) }
             }
+            button("OCR", "text.viewfinder") { overlay.confirmTextSelection() }
+                .disabled(!overlay.canCaptureText)
+                .opacity(overlay.canCaptureText ? 1 : 0.5)
+                .help("Copy text from the selected area")
             Divider().frame(height: 22).padding(.horizontal, 4)
             Button("Capture") { overlay.confirmSelection() }
                 .buttonStyle(.borderedProminent)
@@ -582,7 +609,8 @@ private struct OverlayToolbar: View {
                 Image(systemName: symbol).font(.system(size: 15))
                 Text(title).font(.caption2)
             }
-            .frame(width: 62, height: 40)
+            .padding(.horizontal, 4)
+            .frame(minWidth: 62, minHeight: 40)
         }
         .buttonStyle(.plain)
         .foregroundStyle(.white)
