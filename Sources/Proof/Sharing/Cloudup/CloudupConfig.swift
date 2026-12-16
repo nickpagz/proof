@@ -1,18 +1,18 @@
 import Foundation
 
-/// Which CloudUp API a server speaks. cloudup.com is moving from the first to the second, and the
+/// Which Cloudup API a server speaks. cloudup.com is moving from the first to the second, and the
 /// same host answers for both, so Proof asks the server instead of assuming.
-enum CloudUpAPI: String, Codable {
+enum CloudupAPI: String, Codable {
     /// The original API (api.cloudup.com/1): Basic auth and an S3 form upload.
     case legacy
-    /// The rebuilt CloudUp: OAuth with PKCE, Bearer tokens and a presigned S3 PUT.
+    /// The rebuilt Cloudup: OAuth with PKCE, Bearer tokens and a presigned S3 PUT.
     case modern
 }
 
-/// Where CloudUp lives and how Proof identifies itself to the rebuilt service. The OAuth app's ID
+/// Where Cloudup lives and how Proof identifies itself to the rebuilt service. The OAuth app's ID
 /// and secret are injected into the built bundle's Info.plist by Scripts/bundle.sh from
 /// .secrets/cloudup.env; neither is in git.
-enum CloudUpConfig {
+enum CloudupConfig {
     /// The original API's address. `PROOF_CLOUDUP_API` points it at a test or staging server.
     static var legacyBase: URL {
         if let raw = ProcessInfo.processInfo.environment["PROOF_CLOUDUP_API"], let url = URL(string: raw) { return url }
@@ -44,14 +44,14 @@ enum CloudUpConfig {
 
     /// WordPress.com sign-in listens on 52632 and Loominate on 52631.
     static let callbackPort: UInt16 = 52633
-    /// Must match the redirect URL registered on the CloudUp OAuth app, byte for byte.
+    /// Must match the redirect URL registered on the Cloudup OAuth app, byte for byte.
     static let redirectURI = "http://127.0.0.1:52633/callback"
 
-    static let infoPlistClientIDKey = "ProofCloudUpClientID"
-    static let infoPlistSecretKey = "ProofCloudUpClientSecret"
+    static let infoPlistClientIDKey = "ProofCloudupClientID"
+    static let infoPlistSecretKey = "ProofCloudupClientSecret"
 
     /// Against a test or staging server (`PROOF_CLOUDUP_API`) the app can come from the
-    /// environment, since each CloudUp server has its own registered apps.
+    /// environment, since each Cloudup server has its own registered apps.
     static var clientID: String { testValue("PROOF_CLOUDUP_CLIENT_ID") ?? infoValue(infoPlistClientIDKey) ?? "" }
     static var clientSecret: String? { testValue("PROOF_CLOUDUP_CLIENT_SECRET") ?? infoValue(infoPlistSecretKey) }
 
@@ -60,10 +60,10 @@ enum CloudUpConfig {
 
     // MARK: Which API
 
-    /// Reads a reply to an unauthenticated request. The rebuilt CloudUp answers every one, the
+    /// Reads a reply to an unauthenticated request. The rebuilt Cloudup answers every one, the
     /// old `/1` paths included, with an OAuth error object; the original API answers 401 without
     /// one. Nil when the reply says nothing either way (an outage, a proxy page).
-    static func classify(status: Int, body: Data) -> CloudUpAPI? {
+    static func classify(status: Int, body: Data) -> CloudupAPI? {
         guard status == 401 else { return nil }
         if let object = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
            object["error"] as? String == "access_denied" {
@@ -73,13 +73,13 @@ enum CloudUpConfig {
     }
 
     /// Asks the server which API it speaks. Nil when it can't be reached or doesn't say.
-    static func detect() async -> CloudUpAPI? {
+    static func detect() async -> CloudupAPI? {
         var request = URLRequest(url: legacyBase.appending(path: "user"))
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.timeoutInterval = 15
         guard let (data, response) = try? await HTTP.send(request) else { return nil }
         let api = classify(status: response.statusCode, body: data)
-        Log.note("CloudUp at \(legacyBase.host ?? "?") speaks \(api?.rawValue ?? "an unknown API") (HTTP \(response.statusCode))")
+        Log.note("Cloudup at \(legacyBase.host ?? "?") speaks \(api?.rawValue ?? "an unknown API") (HTTP \(response.statusCode))")
         return api
     }
 

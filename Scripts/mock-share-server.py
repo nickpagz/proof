@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A stand-in for CloudUp's API, its S3 upload target, WordPress.com's media endpoints and
+"""A stand-in for Cloudup's API, its S3 upload target, WordPress.com's media endpoints and
 VideoPress's resumable (tus) uploads, so the sharing code can be tested end to end without real
 accounts. Site 124 has no VideoPress, so its videos go to the media library. Site 125 behaves like
 a real site without VideoPress whose details are wrong: it gets an upload token, then the finished
@@ -26,7 +26,7 @@ PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
 BASE = f"http://127.0.0.1:{PORT}"
 CLOUDUP_AUTH = "Basic " + base64.b64encode(b"tester:secret").decode()
 WP_AUTH = "Bearer wptoken"
-# The rebuilt CloudUp lives under /new: Bearer tokens, a presigned PUT for the file, and an OAuth
+# The rebuilt Cloudup lives under /new: Bearer tokens, a presigned PUT for the file, and an OAuth
 # error for every unauthenticated request, the original API's /1 paths included.
 CLOUDUP2_AUTH = "Bearer cutoken"
 LOG = []
@@ -114,7 +114,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         body = self.body()
         ctype = self.headers.get("Content-Type", "")
-        # Rebuilt CloudUp
+        # Rebuilt Cloudup
         if self.path.startswith("/new/"):
             if self.cloudup2_denied():
                 return
@@ -138,7 +138,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, {"id": iid, "url": f"https://cloudup.com/{iid}", "direct_url": f"https://cldup.com/{key}",
                                         "s3_url": f"{BASE}/new-s3/{iid}?X-Amz-Signature=test"})
             return self.fail(404, "no route")
-        # CloudUp
+        # Cloudup
         if self.path.startswith("/1/"):
             if self.headers.get("Authorization") != CLOUDUP_AUTH:
                 return self.fail(401, "bad credentials")
@@ -299,7 +299,7 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_PUT(self):
-        # The rebuilt CloudUp's presigned S3 address: the raw file as the body, no form.
+        # The rebuilt Cloudup's presigned S3 address: the raw file as the body, no form.
         body = self.body()
         match = re.fullmatch(r"/new-s3/(\w+)\?X-Amz-Signature=test", self.path)
         item = STATE["items2"].get(match.group(1)) if match else None
@@ -342,7 +342,7 @@ class Handler(BaseHTTPRequestHandler):
         if item is None:
             return self.fail(404, "no such item")
         obj = json.loads(body or b"{}")
-        # Like CloudUp, refuse properties the API doesn't take (orientation, for one).
+        # Like Cloudup, refuse properties the API doesn't take (orientation, for one).
         invalid = [name for name in obj if name not in ("complete", "thumb", "progress", "title", "stream_id")]
         if invalid:
             LOG.append({"error": "invalid property", "path": self.path})

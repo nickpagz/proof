@@ -77,31 +77,31 @@ provider each. Secrets live in the Keychain (`Keychain` in `Sharing/HTTP.swift`)
 in UserDefaults; `ShareHistory` keeps links and delete handles in
 `~/Library/Application Support/Proof/shares.json`.
 
-- **CloudUp** speaks two APIs, because cloudup.com is moving from one to the other on the same
-  host (`api.cloudup.com`) and Proof has to work on both sides of that day. `CloudUpAccount.api`
+- **Cloudup** speaks two APIs, because cloudup.com is moving from one to the other on the same
+  host (`api.cloudup.com`) and Proof has to work on both sides of that day. `CloudupAccount.api`
   records which one a sign-in belongs to.
   - *Original API* (`api.cloudup.com/1`, Basic auth, documented at dev.cloudup.com): POST
     /streams, POST /items (which answers with an S3 POST policy), the file to S3 as a form with
     the file field last, then PATCH the item `complete`.
-  - *Rebuilt CloudUp* (same host without `/1`, Bearer token): sign-in is the OAuth
+  - *Rebuilt Cloudup* (same host without `/1`, Bearer token): sign-in is the OAuth
     authorization-code flow with PKCE on a loopback listener at 127.0.0.1:52633
-    (`auth.cloudup.com/auth`, then `POST /oauth/token`; `CloudUpAuth`). Tokens last six hours and
-    are renewed with the refresh token, one renewal at a time (`CloudUpTokenStore`), because
-    CloudUp replaces the refresh token on each use. Uploads are POST /streams, POST /items (which
+    (`auth.cloudup.com/auth`, then `POST /oauth/token`; `CloudupAuth`). Tokens last six hours and
+    are renewed with the refresh token, one renewal at a time (`CloudupTokenStore`), because
+    Cloudup replaces the refresh token on each use. Uploads are POST /streams, POST /items (which
     answers with a presigned `s3_url`), PUT the file there with only a Content-Type header, then
     PATCH the item `complete`.
-  - *Telling them apart* (`CloudUpConfig.classify`): the rebuilt CloudUp answers every
+  - *Telling them apart* (`CloudupConfig.classify`): the rebuilt Cloudup answers every
     unauthenticated request, the old `/1` paths included, with `401 {"error":"access_denied"}`;
     the original answers 401 without that. Settings asks when it opens and shows the matching
-    sign-in. A saved password that the server refuses this way gets "CloudUp has moved to signing
+    sign-in. A saved password that the server refuses this way gets "Cloudup has moved to signing
     in through the browser" instead of "wrong password".
 
   One stream per share on both, so a link never leads to other captures; delete removes the
   stream, and stream IDs survive the move, so older shares stay deletable. Once cloudup.com has
   moved, the original API's code can go.
 
-  Browser sign-in needs a CloudUp OAuth app with redirect URL `http://127.0.0.1:52633/callback`.
-  The rebuilt CloudUp has no open registration, so ask the CloudUp team for one. Its ID and secret
+  Browser sign-in needs a Cloudup OAuth app with redirect URL `http://127.0.0.1:52633/callback`.
+  The rebuilt Cloudup has no open registration, so ask the Cloudup team for one. Its ID and secret
   come from `.secrets/cloudup.env`, injected into the built Info.plist:
 
   ```
@@ -109,7 +109,7 @@ in UserDefaults; `ShareHistory` keeps links and delete handles in
   CLOUDUP_CLIENT_SECRET=…
   ```
 
-  To try another CloudUp server, point Proof at it with that server's own app:
+  To try another Cloudup server, point Proof at it with that server's own app:
   `PROOF_CLOUDUP_API=https://<its API host>/1` plus `PROOF_CLOUDUP_CLIENT_ID` and
   `PROOF_CLOUDUP_CLIENT_SECRET`, then `Proof --sign-in cloudup`. Signing in there replaces the
   saved cloudup.com sign-in, so sign out and back in afterwards.
@@ -143,7 +143,7 @@ readable attachment with delete access denied reports a permission error rather 
 new sign-in.
 
 `Scripts/test-sharing.sh` runs real uploads and deletes for both services, with an image and a
-12 MB video, against `Scripts/mock-share-server.py`, which plays CloudUp, S3, WordPress.com and
+12 MB video, against `Scripts/mock-share-server.py`, which plays Cloudup, S3, WordPress.com and
 VideoPress and checks each request. Its site 124 has no VideoPress.
 
 ## Recording

@@ -9,7 +9,7 @@ protocol EditorDelegate: AnyObject {
     func editorSaveAs(_ editor: EditorModel, image: CGImage, pointSize: CGSize) -> URL?
     func editorShare(_ editor: EditorModel, image: CGImage, pointSize: CGSize, visibility: ShareVisibility)
     func editorCanShare(_ visibility: ShareVisibility) -> Bool
-    /// The service behind the button, which is also its title: "CloudUp", "WordPress.com".
+    /// The service behind the button, which is also its title: "Cloudup", "WordPress.com".
     func editorShareService(_ visibility: ShareVisibility) -> String?
     func editorShareHelp(_ visibility: ShareVisibility) -> String
     func editorStopAskingBeforeClose()

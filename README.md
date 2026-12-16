@@ -46,7 +46,7 @@ capture on your Mac unless you decide to share it.
 - **Crop**: resize freely, lock an aspect ratio like 16:9, or enter a fixed width and height in
   pixels and drag the crop box into place. Custom crops save at the entered size even with
   Scale to 1× on. Turn off Background before applying a Custom crop.
-- **Shares** with two buttons in the editor, each titled with the service it uploads to: CloudUp
+- **Shares** with two buttons in the editor, each titled with the service it uploads to: Cloudup
   (an unlisted link of its own) or your WordPress.com site's media library, under a random file
   name by default so the link doesn't give away what it is. Recordings go to the site's VideoPress
   and share a VideoPress link (or to its media library when the site has no VideoPress). Settings → Sharing picks the service

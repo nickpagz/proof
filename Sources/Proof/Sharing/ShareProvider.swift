@@ -7,7 +7,7 @@ enum ProviderKind: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
     var label: String {
         switch self {
-        case .cloudup: return "CloudUp"
+        case .cloudup: return "Cloudup"
         case .wordpress: return "WordPress.com"
         }
     }
@@ -71,7 +71,7 @@ protocol ShareProvider {
     var kind: ProviderKind { get }
     /// Signed in and ready to upload.
     var isReady: Bool { get }
-    /// Who or where uploads go, for Settings and messages ("nick on CloudUp").
+    /// Who or where uploads go, for Settings and messages ("nick on Cloudup").
     var destinationLabel: String? { get }
     /// Largest file the service takes, when known.
     var maxBytes: Int? { get }
@@ -92,7 +92,7 @@ extension ShareProvider {
 enum ShareProviders {
     static func make(_ kind: ProviderKind) -> ShareProvider {
         switch kind {
-        case .cloudup: return CloudUpProvider()
+        case .cloudup: return CloudupProvider()
         case .wordpress: return WordPressProvider()
         }
     }

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Uploads a test image and a test video to the mock CloudUp (original and rebuilt API), S3,
+# Uploads a test image and a test video to the mock Cloudup (original and rebuilt API), S3,
 # WordPress.com and VideoPress server and checks every step.
 # Usage: Scripts/test-sharing.sh   (after make build)
 set -euo pipefail
@@ -22,27 +22,27 @@ sys.stdout.buffer.write(b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB
 # Stand-in video bytes; the server checks sizes and order, not the codec.
 head -c 12000000 /dev/urandom > "$TMP/test clip.mp4"
 
-echo "== CloudUp"
+echo "== Cloudup"
 PROOF_CLOUDUP_API="http://127.0.0.1:$PORT/1" PROOF_CLOUDUP_USER=tester PROOF_CLOUDUP_PASSWORD=secret \
     "$APP" --share "$TMP/test shot.png" --to cloudup --title "Test shot" --delete-after
-echo "== CloudUp, wrong password (should fail cleanly)"
+echo "== Cloudup, wrong password (should fail cleanly)"
 if PROOF_CLOUDUP_API="http://127.0.0.1:$PORT/1" PROOF_CLOUDUP_USER=tester PROOF_CLOUDUP_PASSWORD=wrong \
     "$APP" --share "$TMP/test shot.png" --to cloudup 2>&1; then echo "FAIL: accepted a wrong password"; exit 1; fi
-echo "== CloudUp video"
+echo "== Cloudup video"
 PROOF_CLOUDUP_API="http://127.0.0.1:$PORT/1" PROOF_CLOUDUP_USER=tester PROOF_CLOUDUP_PASSWORD=secret \
     "$APP" --share "$TMP/test clip.mp4" --to cloudup --title "Test clip" --delete-after
-echo "== CloudUp, rebuilt API"
+echo "== Cloudup, rebuilt API"
 PROOF_CLOUDUP_API="http://127.0.0.1:$PORT/new/1" PROOF_CLOUDUP_TOKEN=cutoken \
     "$APP" --share "$TMP/test shot.png" --to cloudup --title "Test shot" --delete-after
-echo "== CloudUp, rebuilt API, refused token (should fail cleanly)"
+echo "== Cloudup, rebuilt API, refused token (should fail cleanly)"
 if PROOF_CLOUDUP_API="http://127.0.0.1:$PORT/new/1" PROOF_CLOUDUP_TOKEN=stale \
     "$APP" --share "$TMP/test shot.png" --to cloudup 2>&1; then echo "FAIL: accepted a stale token"; exit 1; fi
-echo "== CloudUp, rebuilt API, saved password from the original API (should say to sign in again)"
+echo "== Cloudup, rebuilt API, saved password from the original API (should say to sign in again)"
 if OUT="$(PROOF_CLOUDUP_API="http://127.0.0.1:$PORT/new/1" PROOF_CLOUDUP_USER=tester PROOF_CLOUDUP_PASSWORD=secret \
     "$APP" --share "$TMP/test shot.png" --to cloudup 2>&1)"; then echo "FAIL: the rebuilt API took a password"; exit 1; fi
 echo "$OUT"
 grep -q "signing in through the browser" <<<"$OUT" || { echo "FAIL: no hint to sign in again"; exit 1; }
-echo "== CloudUp video, rebuilt API"
+echo "== Cloudup video, rebuilt API"
 PROOF_CLOUDUP_API="http://127.0.0.1:$PORT/new/1" PROOF_CLOUDUP_TOKEN=cutoken \
     "$APP" --share "$TMP/test clip.mp4" --to cloudup --title "Test clip" --delete-after
 echo "== WordPress.com"
