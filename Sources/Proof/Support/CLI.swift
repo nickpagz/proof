@@ -31,7 +31,7 @@ enum CLI {
       --share <file> --to cloudup|wordpress [--title T] [--delete-after [--wait N]]
                                           upload a file, print the link; --delete-after removes it again,
                                           N seconds later with --wait (time to open the link)
-      --sign-in cloudup                   sign in to the rebuilt CloudUp through the browser
+      --sign-in cloudup                   sign in to the rebuilt Cloudup through the browser
 
     Agents
       --mcp                               an MCP server on stdin/stdout for AI agents; it asks the
@@ -112,18 +112,18 @@ enum CLI {
             }
             print("Share Private → \(prefs.privateDestination.label), Share Public → \(prefs.publicDestination.label)")
             print("WordPress.com app in this build: \(WPComConfig.isConfigured ? "yes" : "no")")
-            print("CloudUp app in this build: \(CloudUpConfig.isConfigured ? "yes" : "no")")
+            print("Cloudup app in this build: \(CloudupConfig.isConfigured ? "yes" : "no")")
             runBlocking {
-                let api = await CloudUpConfig.detect()
-                print("CloudUp at \(CloudUpConfig.legacyBase.host ?? "?"): \(api.map { $0 == .modern ? "rebuilt API (browser sign-in)" : "original API (password)" } ?? "couldn't tell")")
+                let api = await CloudupConfig.detect()
+                print("Cloudup at \(CloudupConfig.legacyBase.host ?? "?"): \(api.map { $0 == .modern ? "rebuilt API (browser sign-in)" : "original API (password)" } ?? "couldn't tell")")
             }
             exit(0)
         case "--sign-in":
             guard args.count > 1, args[1] == "cloudup" else { fail("usage: Proof --sign-in cloudup") }
             runBlocking {
                 do {
-                    let account = try await CloudUpAuth.signIn()
-                    print("signed in to CloudUp as \(account.username)")
+                    let account = try await CloudupAuth.signIn()
+                    print("signed in to Cloudup as \(account.username)")
                 } catch {
                     fail(error.localizedDescription)
                 }

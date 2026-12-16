@@ -300,7 +300,7 @@ private struct RecordingSettings: View {
                 Toggle("Highlight clicks", isOn: $state.prefs.highlightClicks)
                     .disabled(!state.prefs.showCursorInRecordings)
                 Toggle("Count down 3 seconds before recording", isOn: $state.prefs.recordingCountdown)
-                Text("Full Retina resolution makes recordings sharper and about four times the size. CloudUp takes files up to 200 MB.")
+                Text("Full Retina resolution makes recordings sharper and about four times the size. Cloudup takes files up to 200 MB.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Audio") {
@@ -368,16 +368,16 @@ private struct SharingSettings: View {
     @Bindable var state: AppState
     @Bindable var sharing: SharingController
 
-    /// The rebuilt CloudUp's sign-in: one button, the browser does the rest.
+    /// The rebuilt Cloudup's sign-in: one button, the browser does the rest.
     @ViewBuilder private var cloudupBrowserSignIn: some View {
-        if CloudUpConfig.isConfigured {
+        if CloudupConfig.isConfigured {
             HStack {
-                Button("Sign In with CloudUp…") { sharing.signInToCloudUpInBrowser() }
+                Button("Sign In with Cloudup…") { sharing.signInToCloudupInBrowser() }
                     .disabled(sharing.cloudupBusy)
                 if sharing.cloudupBusy { ProgressView().controlSize(.small) }
             }
         } else {
-            Text("This build has no CloudUp app, so browser sign-in is off. Add the app's ID and secret to .secrets/cloudup.env (see docs/DEVELOPMENT.md).")
+            Text("This build has no Cloudup app, so browser sign-in is off. Add the app's ID and secret to .secrets/cloudup.env (see docs/DEVELOPMENT.md).")
                 .font(.caption).foregroundStyle(.secondary)
         }
         if let error = sharing.cloudupError {
@@ -402,42 +402,42 @@ private struct SharingSettings: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
 
-            Section("CloudUp") {
+            Section("Cloudup") {
                 if let account = sharing.cloudupAccount {
                     LabeledContent("Signed in as") {
                         HStack {
                             Text(account.displayName == account.username ? account.username : "\(account.displayName) (\(account.username))")
-                            Button("Sign Out") { sharing.signOutOfCloudUp() }
+                            Button("Sign Out") { sharing.signOutOfCloudup() }
                         }
                     }
                     if sharing.cloudupNeedsNewSignIn {
-                        Text("CloudUp has moved to signing in through the browser, so this saved sign-in no longer works. Sign in again to keep sharing.")
+                        Text("Cloudup has moved to signing in through the browser, so this saved sign-in no longer works. Sign in again to keep sharing.")
                             .font(.caption).foregroundStyle(.orange)
                         cloudupBrowserSignIn
                     }
-                    Toggle("Copy the direct image link instead of the CloudUp page",
-                           isOn: Binding(get: { account.linkToFile }, set: { sharing.setCloudUpLinkToFile($0) }))
-                    Text("Each share gets its own CloudUp stream. Links are unlisted: anyone with the link can open it, and nobody can find it otherwise.")
+                    Toggle("Copy the direct image link instead of the Cloudup page",
+                           isOn: Binding(get: { account.linkToFile }, set: { sharing.setCloudupLinkToFile($0) }))
+                    Text("Each share gets its own Cloudup stream. Links are unlisted: anyone with the link can open it, and nobody can find it otherwise.")
                         .font(.caption).foregroundStyle(.secondary)
                 } else if sharing.cloudupAPI == .modern {
                     cloudupBrowserSignIn
-                    Text("Your browser opens CloudUp to sign in. Proof keeps the resulting token in the macOS Keychain and never sees your password.")
+                    Text("Your browser opens Cloudup to sign in. Proof keeps the resulting token in the macOS Keychain and never sees your password.")
                         .font(.caption).foregroundStyle(.secondary)
                 } else {
                     TextField("Username or email", text: $sharing.cloudupUsername)
                         .textContentType(.username)
                     SecureField("Password", text: $sharing.cloudupPassword)
                         .textContentType(.password)
-                        .onSubmit { sharing.signInToCloudUp() }
+                        .onSubmit { sharing.signInToCloudup() }
                     HStack {
-                        Button("Sign In") { sharing.signInToCloudUp() }
+                        Button("Sign In") { sharing.signInToCloudup() }
                             .disabled(sharing.cloudupBusy || sharing.cloudupUsername.isEmpty || sharing.cloudupPassword.isEmpty)
                         if sharing.cloudupBusy { ProgressView().controlSize(.small) }
                     }
                     if let error = sharing.cloudupError {
                         Text(error).font(.caption).foregroundStyle(.red)
                     }
-                    Text("Your password is kept in the macOS Keychain and sent only to CloudUp.")
+                    Text("Your password is kept in the macOS Keychain and sent only to Cloudup.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -521,7 +521,7 @@ private struct SharingSettings: View {
         .task {
             if sharing.wpAccount != nil && sharing.wpSites.isEmpty { await sharing.loadSites() }
         }
-        .task { await sharing.refreshCloudUpAPI() }
+        .task { await sharing.refreshCloudupAPI() }
     }
 
     private func confirmDelete(_ record: ShareRecord) {

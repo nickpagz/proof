@@ -24,14 +24,14 @@ final class SharingController {
         self.makeProvider = makeProvider
     }
 
-    // CloudUp sign-in form
-    var cloudupAccount = CloudUpAccount.load()
+    // Cloudup sign-in form
+    var cloudupAccount = CloudupAccount.load()
     var cloudupUsername = ""
     var cloudupPassword = ""
     var cloudupBusy = false
     var cloudupError: String?
     /// Which API cloudup.com speaks, as last asked. Until then, what the saved sign-in used.
-    var cloudupAPI = CloudUpAccount.load()?.api ?? .legacy
+    var cloudupAPI = CloudupAccount.load()?.api ?? .legacy
     /// The saved sign-in is for the original API and the server has moved to the rebuilt one.
     var cloudupNeedsNewSignIn: Bool { cloudupAccount?.api == .legacy && cloudupAPI == .modern }
 
@@ -67,7 +67,7 @@ final class SharingController {
         return provider
     }
 
-    /// WordPress.com puts the file name in the link; CloudUp's links are random already.
+    /// WordPress.com puts the file name in the link; Cloudup's links are random already.
     private func uploadName(_ name: String, for provider: ShareProvider) -> String {
         provider.kind == .wordpress && prefs().wordpressRandomFileNames ? FileNaming.random() : name
     }
@@ -205,37 +205,37 @@ final class SharingController {
         }
     }
 
-    // MARK: CloudUp
+    // MARK: Cloudup
 
-    func signInToCloudUp() {
+    func signInToCloudup() {
         cloudupBusy = true
         cloudupError = nil
         Task {
             defer { cloudupBusy = false }
             do {
-                cloudupAccount = try await CloudUpProvider.signIn(username: cloudupUsername, password: cloudupPassword)
+                cloudupAccount = try await CloudupProvider.signIn(username: cloudupUsername, password: cloudupPassword)
                 cloudupPassword = ""
             } catch {
                 cloudupError = error.localizedDescription
-                await refreshCloudUpAPI()
+                await refreshCloudupAPI()
             }
         }
     }
 
     /// Asks cloudup.com which API it speaks, so Settings offers the sign-in that will work.
     /// Keeps the last answer when the server can't be reached.
-    func refreshCloudUpAPI() async {
-        if let api = await CloudUpConfig.detect() { cloudupAPI = api }
+    func refreshCloudupAPI() async {
+        if let api = await CloudupConfig.detect() { cloudupAPI = api }
     }
 
-    /// The rebuilt CloudUp signs in through the browser.
-    func signInToCloudUpInBrowser() {
+    /// The rebuilt Cloudup signs in through the browser.
+    func signInToCloudupInBrowser() {
         cloudupBusy = true
         cloudupError = nil
         Task {
             defer { cloudupBusy = false }
             do {
-                cloudupAccount = try await CloudUpAuth.signIn()
+                cloudupAccount = try await CloudupAuth.signIn()
                 cloudupPassword = ""
             } catch {
                 cloudupError = error.localizedDescription
@@ -243,12 +243,12 @@ final class SharingController {
         }
     }
 
-    func signOutOfCloudUp() {
-        CloudUpProvider.signOut()
+    func signOutOfCloudup() {
+        CloudupProvider.signOut()
         cloudupAccount = nil
     }
 
-    func setCloudUpLinkToFile(_ on: Bool) {
+    func setCloudupLinkToFile(_ on: Bool) {
         guard var account = cloudupAccount else { return }
         account.linkToFile = on
         account.save()

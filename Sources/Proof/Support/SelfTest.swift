@@ -219,9 +219,9 @@ enum SelfTest {
             check("share history round trip", reloaded == [record])
         }
         let big = ShareFile(url: payload, filename: "a.png", mimeType: "image/png", byteCount: 300 * 1024 * 1024, pixelSize: nil, title: "a")
-        check("CloudUp's http S3 address becomes https", CloudUpProvider.secure("http://cldup.s3.amazonaws.com/")?.absoluteString == "https://cldup.s3.amazonaws.com/")
-        check("test servers keep http", CloudUpProvider.secure("http://127.0.0.1:8765/s3")?.scheme == "http")
-        check("CloudUp refuses files over its limit", (try? CloudUpProvider(account: CloudUpAccount(username: "x", displayName: "x")).checkSize(big)) == nil)
+        check("Cloudup's http S3 address becomes https", CloudupProvider.secure("http://cldup.s3.amazonaws.com/")?.absoluteString == "https://cldup.s3.amazonaws.com/")
+        check("test servers keep http", CloudupProvider.secure("http://127.0.0.1:8765/s3")?.scheme == "http")
+        check("Cloudup refuses files over its limit", (try? CloudupProvider(account: CloudupAccount(username: "x", displayName: "x")).checkSize(big)) == nil)
     }
 
     private static func preferences() {
@@ -235,7 +235,7 @@ enum SelfTest {
         let old = try? JSONDecoder().decode(Preferences.self, from: Data(#"{"format":"heic"}"#.utf8))
         check("older preferences still load", old?.format == .heic && old?.saveAfterCapture == true)
         check("captures open the editor by default", old?.afterCapture == .editor && old?.capturesOpenEditor == true)
-        check("share defaults: CloudUp private, WordPress.com public", old?.destination(for: .private) == .cloudup && old?.destination(for: .public) == .wordpress)
+        check("share defaults: Cloudup private, WordPress.com public", old?.destination(for: .private) == .cloudup && old?.destination(for: .public) == .wordpress)
         var none = Preferences()
         none.publicDestination = .none
         let reloaded = (try? JSONEncoder().encode(none)).flatMap { try? JSONDecoder().decode(Preferences.self, from: $0) }

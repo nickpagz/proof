@@ -343,7 +343,7 @@ enum AgentToolList {
                 "save_to": saveTo,
              ]),
         tool("share",
-             "Uploads a file with the sharing service set in Proof (CloudUp or WordPress.com) and returns the link. The upload appears in Proof's Recent shares, where it can be deleted.",
+             "Uploads a file with the sharing service set in Proof (Cloudup or WordPress.com) and returns the link. The upload appears in Proof's Recent shares, where it can be deleted.",
              [
                 "path": ["type": "string"],
                 "visibility": ["type": "string", "enum": ["private", "public"], "description": "Which of Proof's two share destinations to use. Default private."],
